@@ -76,6 +76,21 @@ test('单行日志超阈值：限高为阈值的预览 + 折叠条，正文不�
   assert.ok(fold.remain > 0)
 })
 
+test('单行日志仅因换行略超阈值时不折叠，避免短出参被遮挡', () => {
+  const shortLine = 'x'.repeat(600) // wrapCols=100 → 7 个视觉行，>5 但 <=10
+  const rows = build({
+    entries: [{ id: 'short', rows: [{ idx: 0, level: 'INFO' }] }],
+    lines: [shortLine],
+    wordWrap: true,
+    wrapCols: 100,
+    foldMaxLines: 5,
+  })
+  assert.equal(rows.filter((r) => r.kind === 'fold').length, 0)
+  const line = rows.find((r) => r.kind === 'line')
+  assert.equal(line.clipped, false)
+  assert.equal(line.visualLines, 7)
+})
+
 test('手动折叠任意条目：只留首行并生成可展开的折叠条', () => {
   const rows = build({ collapsedIds: new Set(['e1']) })
   assert.equal(rows.length, 2)

@@ -155,11 +155,11 @@ function onSectionUpdate(payload = {}) {
 
 function clampBehavior() {
   const b = draft.behavior
-  // 行数不再限制，只夹紧尾部大小
-  b.tailMB = Math.min(
-    LOG_LIMITS.tailMB.max,
-    Math.max(LOG_LIMITS.tailMB.min, Math.round(Number(b.tailMB) || LOG_LIMITS.tailMB.default)),
-  )
+  // 行数与尾部大小都不设上限，只保证是 >=1 的整数
+  const rawTailMB = Number(b.tailMB)
+  b.tailMB = Number.isFinite(rawTailMB)
+    ? Math.max(LOG_LIMITS.tailMB.min, Math.round(rawTailMB))
+    : LOG_LIMITS.tailMB.default
   b.foldMaxLines = Math.min(50000, Math.max(1, Number(b.foldMaxLines) || 5))
   const ctx = clampContextConfig({
     initialLines: b.contextInitialLines,

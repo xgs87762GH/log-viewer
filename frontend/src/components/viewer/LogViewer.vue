@@ -131,8 +131,22 @@
           <div class="ui-empty">
             <div class="ui-empty-icon"><el-icon><Search /></el-icon></div>
             <div class="ui-empty-title">无匹配日志</div>
-            <div class="ui-empty-desc">当前过滤条件没有命中任何日志条目。</div>
-            <el-button type="primary" size="small" @click="clearFilters">清空过滤</el-button>
+            <div class="ui-empty-desc">
+              {{ hideSql ? '当前开启了「隐藏 SQL」，SQL 中的关键词已被过滤。' : '当前过滤条件没有命中任何日志条目。' }}
+            </div>
+            <div v-if="truncated || lineCapped" class="ui-empty-desc">
+              当前只加载尾部 {{ appliedTailMB }} MB，关键词可能更早；可加载完整文件后重试，或切换历史归档。
+            </div>
+            <div class="ui-empty-actions">
+              <el-button v-if="hideSql" size="small" @click="setHideSql(false)">关闭隐藏 SQL</el-button>
+              <el-button
+                v-if="truncated || lineCapped"
+                size="small"
+                type="primary"
+                @click="retryFullFile"
+              >加载完整文件</el-button>
+              <el-button size="small" @click="clearFilters">清空过滤</el-button>
+            </div>
           </div>
         </div>
         <div
@@ -193,7 +207,7 @@
         <span v-if="tools.activeFindQuery.value" class="ui-chip ui-chip--accent ui-find-chip" @click="tools.openDrawer()">
           查找 <b>{{ tools.matches.value.length ? tools.findIndex.value + 1 : 0 }}/{{ tools.matches.value.length }}</b>
         </span>
-        <span class="ui-chip"><b>{{ fmtSize(downloadedBytes) }}</b> / {{ appliedTailMB }}MB</span>
+        <span class="ui-chip"><b>{{ fmtSize(downloadedBytes) }}</b> / {{ statusTailMB }}MB</span>
         <span class="ui-chip">文件 {{ fmtSize(size) }}</span>
         <span class="status-time"><el-icon><Clock /></el-icon> {{ updateTime }}</span>
         <LogScrollNav
@@ -231,6 +245,7 @@ import { useToast } from '../../composables/useToast'
 import { useLogViewFilters } from '../../composables/useLogViewFilters'
 import { useLogSearchTools } from '../../composables/useLogSearchTools'
 import { FALLBACK_LEVEL_ORDER } from '../../constants/logLevels'
+import { LOG_LIMITS } from '../../constants/logLimits'
 import { FIND_HIGHLIGHT_CLASS, USER_HIGHLIGHT_CLASS } from '../../constants/logSearchTools'
 import { highlightLine, applyTextHighlights } from '../../utils/logParser'
 import { buildFindMatches, findScrollTop } from '../../utils/logFind'
@@ -261,6 +276,7 @@ const {
   includeTerms,
   excludeTerms,
   hideSql,
+  setHideSql,
   matchMode,
   clearTextFilters,
   textFilters,
@@ -317,6 +333,10 @@ const downloadedBytes = ref(0)
 const appliedMaxLines = ref(10000)
 const appliedTailMB = ref(10)
 const lineCapped = ref(false)
+// 加载期间先显示本次请求采用的尾部大小，避免从设置页切回后仍短暂显示旧值
+const statusTailMB = computed(() =>
+  loading.value ? settings.getFetchLimits().tailMB : appliedTailMB.value,
+)
 
 const logFiles = ref([])
 const selectedFile = ref('')
@@ -576,6 +596,16 @@ function onFoldToggle(row) {
 
 function clearFilters() {
   clearTextFilters()
+}
+
+/** 过滤无结果时按用户操作重拉完整文件，避免尾部截断造成「查不到」误判 */
+function retryFullFile() {
+  // 按远端文件总大小取整到 MB；总大小未知时给一个足够大的值，Range 会自然截到文件末尾
+  const fullMB = size.value > 0
+    ? Math.ceil(size.value / (1024 * 1024))
+    : 1_000_000
+  settings.setBehavior('tailMB', Math.max(LOG_LIMITS.tailMB.min, fullMB))
+  void loadLog({ force: true })
 }
 
 function openContext(row) {
@@ -1319,6 +1349,12 @@ onUnmounted(() => {
   align-items: center;
   justify-content: center;
   z-index: 1;
+}
+.ui-empty-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: var(--sp-2);
 }
 .ui-empty-icon--err { color: var(--err); background: var(--err-bg); border-color: var(--err-bd) }
 

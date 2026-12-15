@@ -198,10 +198,10 @@ function setBehavior(key, value) {
  */
 function getFetchLimits() {
   const b = cfg.behavior || {}
-  const tailMB = Math.min(
-    LOG_LIMITS.tailMB.max,
-    Math.max(LOG_LIMITS.tailMB.min, Number(b.tailMB) || LOG_LIMITS.tailMB.default),
-  )
+  const rawTailMB = Number(b.tailMB)
+  const tailMB = Number.isFinite(rawTailMB)
+    ? Math.max(LOG_LIMITS.tailMB.min, Math.round(rawTailMB))
+    : LOG_LIMITS.tailMB.default
   return { maxLines: 0, tailMB, tailBytes: Math.round(tailMB * 1024 * 1024) }
 }
 

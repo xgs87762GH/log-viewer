@@ -30,12 +30,11 @@
     <div class="field">
       <div class="field-label">
         <span>尾部下载</span>
-        <small>每次请求文件末尾的大小（最大 {{ LOG_LIMITS.tailMB.max }} MB）；行数不再限制，由该值决定</small>
+        <small>每次请求文件末尾的大小（不设上限，按文件大小填写即可）；行数不再限制，由该值决定</small>
       </div>
       <el-input-number
         v-model="draft.behavior.tailMB"
         :min="LOG_LIMITS.tailMB.min"
-        :max="LOG_LIMITS.tailMB.max"
         :step="LOG_LIMITS.tailMB.step"
         controls-position="right"
         aria-label="尾部下载"

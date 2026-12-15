@@ -37,7 +37,7 @@ flowchart TD
 - 缓存键：`envKey|host|app|level|file|maxLines|tailMB`；`envKey` 必填，避免同名服务跨环境取错地址。
 - 非 `force` 时命中内存 LRU 直接返回同一份 `lines` 引用，不发请求。
 - 未命中时 `trackInflight` 让同键并发只发一次请求，`attachInflight` 让每个调用方独立脱离（全部脱离才中止底层请求）；超时 95 秒。
-- 请求 `GET /api/proxy?url=&tail=`，`tailBytes` 来自设置的 `tailMB`（默认 10MB，上限 1024MB）；前端超时按 `tailMB` 放大（每 MB 约 3s，至少 45s，最长 10 分钟）。
+- 请求 `GET /api/proxy?url=&tail=`，`tailBytes` 来自设置的 `tailMB`（默认 10MB，不设上限）；前端超时按 `tailMB` 放大（每 MB 约 3s，至少 45s，最长 10 分钟）。
 
 **3. 后端代理**：`server.py` 加 Basic Auth 与 `Range: bytes=-N`；上游支持 Range 时按 64KB 分块流式转发，并回传 `X-Total-Size`、`X-Truncated`；不支持时整段读入后裁尾。目录探测超时 8 秒、带尾包 30/90 秒、整文件下载 300 秒。
 
@@ -59,7 +59,7 @@ flowchart TD
 
 - 少于 2500 行或 Worker 不可用 → 主线程同步处理。
 - ≥2500 行 → `setLines` 仅在 `lines` 引用变化时发送一次，Worker 常驻分组条目、小写搜索索引与按 `(wordWrap, wrapCols)` 缓存的视觉行数；之后只发 `query`（条件 + 折叠/换行参数），连续查询合并、过期结果丢弃。
-- 两端返回同构的 `{ viewRows, filteredRowCount }`；过滤按 include AND / exclude OR 编译；折叠条只插入占位行并标记 `clipped`，正文不截断。
+- 两端返回同构的 `{ viewRows, filteredRowCount }`；过滤按 include AND / exclude OR 编译；折叠条只插入占位行并标记 `clipped`，正文不截断；单行日志用双倍折叠阈值，避免短出参被换行误判为超长条目。
 - 过滤词、折叠、换行、字体变化走 60ms 防抖，`processSeq` 丢弃过期结果。
 
 **6. 布局与渲染**：`buildRowLayout()` 由每行 `visualLines × 基准行高` 生成 `heights` / `offsets` / `totalHeight`；二分求可见窗口，前后各缓冲 15 行，用 `translateY(offsets[startIdx])` 定位，外层撑起总高。`renderedRows` 只遍历窗口内行：`paintRow()` 先经 `highlightLine()` 做转义、级别着色与过滤词 `hit`，再由 `applyTextHighlights()` 追加 `hl` 与 `find-hit`，HTML 按「行键 + 词表」缓存（超过 800 条清空）；模板用 `v-html` 输出，命中样式必须写在 `global.css`。查找跳转直接用 `offsets[rowIndex]` 计算 `scrollTop`；上下文弹窗按原始 `row.idx` 从 `lines` 取窗口，与过滤结果解耦。

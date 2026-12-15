@@ -47,6 +47,8 @@ function foldBar(entryId, { remain = 0, expanded = false, manual = false } = {})
 
 /**
  * 折叠按「视觉行数」判定：单条日志视觉行数超过阈值才折叠其预览。
+ * 单行日志用双倍阈值：自动换行会让几百字的出参也超过阈值，
+ * 这类短行不应被误折叠遮挡，真正超长的单行仍会折叠。
  * 只限制该行的 visualLines + clipped（UI 限高预览 + 底部淡出），
  * 正文数据不截断，也不隐藏其它日志行；点折叠条即可展开看全文。
  */
@@ -78,7 +80,9 @@ export function buildViewRows({
   for (const entry of entries) {
     const totalVis = entryVisualLines(entry, lines, vl)
     const manual = collapsedSet.has(entry.id)
-    const autoNeed = foldEnabled && totalVis > limit
+    // 单行日志只因换行略超阈值时不折叠，避免正常的出参/短文本被预览遮挡
+    const foldThreshold = entry.rows.length === 1 ? limit * 2 : limit
+    const autoNeed = foldEnabled && totalVis > foldThreshold
     const open = openSet.has(entry.id)
 
     // 手动折叠：把该条日志收成一行预览 + 折叠条，正文数据保留
