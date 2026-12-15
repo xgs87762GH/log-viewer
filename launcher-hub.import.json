@@ -1,0 +1,28 @@
+{
+  "schema": "launcher-hub/v1",
+  "profile": "service",
+  "id": "log-viewer",
+  "name": "Log Viewer",
+  "description": "日志浏览与查询工具（127.0.0.1:8090）",
+  "group": "开发工具",
+  "order": 100,
+  "icon": "C:\\Windows\\System32\\shell32.dll,41",
+  "workingDirectory": "D:\\loongair\\project\\loongairTools\\log-viewer-v2",
+  "homeUrl": "http://127.0.0.1:8090/",
+  "ports": [8090],
+  "expectProcess": ["python"],
+  "run": {
+    "shell": "cmd",
+    "start": "start.cmd",
+    "stop": "stop.cmd",
+    "status": "status.cmd",
+    "statusJson": true,
+    "log": ".runtime",
+    "timeoutSeconds": 180
+  },
+  "health": {
+    "kind": "http",
+    "url": "http://127.0.0.1:8090/",
+    "timeoutMs": 3000
+  }
+}

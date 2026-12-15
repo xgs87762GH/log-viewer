@@ -1,0 +1,11 @@
+{
+  "id": "log-viewer",
+  "name": "Log Viewer",
+  "displayName": "Log Viewer",
+  "host": "127.0.0.1",
+  "port": 8090,
+  "url": "http://127.0.0.1:8090/",
+  "processName": "python",
+  "timeoutSeconds": 180,
+  "startCommand": "python -c \"import manage, sys; sys.exit(0 if manage.start_server(ensure_ui=True) else 1)\""
+}
