@@ -1,5 +1,5 @@
 import { reactive } from 'vue'
-import { THEMES, LOG_PALETTES } from '../constants/themes'
+import { THEMES, LOG_THEMES, resolveLogPalette } from '../constants/themes'
 import { CONTEXT_CONFIG, clampContextConfig } from '../constants/logContextConfig'
 import { LOG_LIMITS } from '../constants/logLimits'
 import { mixHex, withAlpha } from '../utils/color'
@@ -8,6 +8,8 @@ import { mixHex, withAlpha } from '../utils/color'
  * useSettings - 网站配置管理（模块级单例）
  * 主题色板 → constants/themes.js；色运算 → utils/color.js
  * 本模块：cfg 持久化 + 应用到 CSS 变量 / Element Plus。
+ * 站点主题（theme/colors）与日志主题（logTheme/logColors）相互独立：
+ * 站点主题决定壳层，日志主题只注入 --log-* 变量，缺省 logTheme='auto' 跟随站点。
  */
 
 import {
@@ -18,6 +20,10 @@ import {
 const DEFAULTS = {
   theme: 'dark',
   colors: JSON.parse(JSON.stringify(THEMES.dark.colors)),
+  /** 日志主题：'auto' 跟随站点 | LOG_THEMES 的预设键 | 'custom'（配合 logColors） */
+  logTheme: 'auto',
+  /** 自定义日志颜色：null 或 LOG_TOKEN_KEYS 的 14 个 token */
+  logColors: null,
   fonts: {
     ui: "-apple-system,BlinkMacSystemFont,'Segoe UI','PingFang SC','Microsoft YaHei',sans-serif",
     log: "Consolas,'Courier New','Microsoft YaHei',monospace",
@@ -55,6 +61,22 @@ function deepMerge(base, ext) {
 
 const cfg = reactive(JSON.parse(JSON.stringify(DEFAULTS)))
 
+/**
+ * 日志主题字段归一化（旧配置 / 导入归档 / 异常值兜底）：
+ *   预设键 → 用代码里的最新色板覆盖 logColors（与站点预设同规则）；
+ *   custom → 必须带颜色对象，否则回落 auto；
+ *   其余（缺省 / 未知）→ auto + 清空 logColors，行为与引入日志主题前一致。
+ */
+function normalizeLogTheme() {
+  if (LOG_THEMES[cfg.logTheme]) {
+    cfg.logColors = JSON.parse(JSON.stringify(LOG_THEMES[cfg.logTheme].colors))
+    return
+  }
+  if (cfg.logTheme === 'custom' && cfg.logColors && typeof cfg.logColors === 'object') return
+  cfg.logTheme = 'auto'
+  cfg.logColors = null
+}
+
 function load() {
   try {
     const raw = localStorage.getItem(STORAGE_KEY)
@@ -64,6 +86,7 @@ function load() {
   if (THEMES[cfg.theme]) {
     Object.assign(cfg.colors, JSON.parse(JSON.stringify(THEMES[cfg.theme].colors)))
   }
+  normalizeLogTheme()
   // 去掉悬停撑开后，旧设置里 wordWrap=false 会导致超长行完全看不见 → 一次性改回默认开
   try {
     if (!localStorage.getItem(WORDWRAP_FLAG_KEY)) {
@@ -86,7 +109,7 @@ function apply() {
   const style = root.style
   const c = cfg.colors
   const themeKey = THEMES[cfg.theme] ? cfg.theme : 'custom'
-  const log = LOG_PALETTES[themeKey] || LOG_PALETTES.dark
+  const log = resolveLogPalette(cfg)
   const dark = themeKey !== 'light'
 
   const level = { info: c.info, warn: c.warn, err: c.err, dbg: c.dbg, trc: c.trc }
@@ -94,6 +117,12 @@ function apply() {
   for (const [k, hex] of Object.entries(level)) {
     levelVars[`--${k}-bg`] = withAlpha(hex, 0.12)
     levelVars[`--${k}-bd`] = withAlpha(hex, 0.28)
+  }
+  // 日志区级别色与行底色独立于站点：预设 / 自定义按日志主题取色，auto 时取站点色
+  const logVars = {}
+  for (const k of ['info', 'warn', 'err', 'dbg', 'trc']) {
+    logVars[`--log-${k}`] = log.colors[k]
+    logVars[`--log-${k}-bg`] = withAlpha(log.colors[k], log.alpha)
   }
 
   // 主题感知的表面效果：阴影强度、顶边高光、渐变与焦点环按明暗分别派生，
@@ -166,15 +195,17 @@ function apply() {
     '--el-transition-duration': '.2s',
     '--el-transition-duration-fast': '.12s',
 
-    // 日志区
-    '--log-bg': log.bg,
-    '--log-fg': log.fg,
-    '--log-muted': log.muted,
-    '--log-num': log.num,
-    '--log-sql-tag': log.sqlTag,
-    '--log-sql-kw': log.sqlKw,
-    '--log-sql-str': log.sqlStr,
-    '--log-res': log.res,
+    // 日志区（日志主题独立注入，站点主题变化不影响已选预设）
+    '--log-bg': log.colors.bg,
+    '--log-fg': log.colors.fg,
+    '--log-muted': log.colors.muted,
+    '--log-num': log.colors.num,
+    ...logVars,
+    '--log-sql-tag': log.colors.sqlTag,
+    '--log-sql-kw': log.colors.sqlKw,
+    '--log-sql-str': log.colors.sqlStr,
+    '--log-res': log.colors.res,
+    '--log-hl': log.colors.hl,
   }
 
   for (const [k, v] of Object.entries(vars)) style.setProperty(k, v)
@@ -184,6 +215,7 @@ function apply() {
   root.classList.toggle('theme-dark', themeKey === 'dark')
   root.classList.toggle('theme-light', themeKey === 'light')
   root.dataset.theme = themeKey
+  root.dataset.logTheme = log.theme
 }
 
 function setBehavior(key, value) {
@@ -235,9 +267,14 @@ function commit(snap) {
   const prevLimits = getFetchLimits()
   if (snap.theme != null) cfg.theme = snap.theme
   if (snap.colors) Object.assign(cfg.colors, snap.colors)
+  if (snap.logTheme != null) cfg.logTheme = snap.logTheme
+  if (snap.logColors !== undefined) {
+    cfg.logColors = snap.logColors ? { ...snap.logColors } : null
+  }
   if (snap.fonts) Object.assign(cfg.fonts, snap.fonts)
   if (snap.sizes) Object.assign(cfg.sizes, snap.sizes)
   if (snap.behavior) Object.assign(cfg.behavior, snap.behavior)
+  normalizeLogTheme()
   apply()
   save()
   const nextLimits = getFetchLimits()

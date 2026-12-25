@@ -40,7 +40,7 @@ flowchart TD
 | 仪表盘 `dashboard` | `Dashboard.vue` | 环境切换、模块列表、探测级别、下载 |
 | 日志聚合 `viewer` | `LogViewer.vue` | 日志阅读与搜索工具区 |
 | 统计 `stats` | `AccessStats.vue` | 在线与访问事件（白名单可见） |
-| 设置 `settings` | `SettingsPage.vue` | 外观 / 字体 / 行为 / 配置四分区，偏好草稿保存后生效 |
+| 设置 `settings` | `SettingsPage.vue` | 顶部 Tab 切换外观 / 字体 / 行为 / 配置四板块；外观内分段「站点主题（`SettingsSiteTheme`）/ 日志主题（`SettingsLogTheme`）」；偏好草稿保存后生效 |
 
 - `App.vue` 用 `keep-alive` + `defineAsyncComponent` 分发，二级导航**仅在 `viewer` 挂载**。
 - 一级导航四项：仪表盘 / 日志聚合 / 统计 / 设置；两级侧栏可分别折叠（本地持久化）。
@@ -97,7 +97,7 @@ frontend/src/
 
 | 键 | 存储 | 用途 |
 | --- | --- | --- |
-| `log_viewer_settings` | localStorage | 主题、字体、阅读行为 |
+| `log_viewer_settings` | localStorage | 站点主题（`theme` / `colors`）、日志主题（`logTheme` / `logColors`）、字体、阅读行为 |
 | `log_viewer_settings_init` / `log_viewer_wordwrap_on_v1` | localStorage | 首次初始化、旧设置迁移标志 |
 | `log_viewer_nav_l1_collapsed` / `log_viewer_nav_l2_collapsed` | localStorage | 两级导航折叠 |
 | `log_viewer_file_index_v1` | localStorage | 文件名、级别索引与目录页大小，按日软刷新、跨标签失效 |

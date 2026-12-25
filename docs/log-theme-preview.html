@@ -1,0 +1,2292 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>日志内容主题 · 设计原型方案</title>
+<style>
+  /* ═══════════════════════════════════════════════════════════
+     页面壳（独立于应用主题，仅本原型使用）
+     ═══════════════════════════════════════════════════════════ */
+  :root {
+    --p-bg: #090c11;
+    --p-panel: #10141b;
+    --p-panel2: #151a23;
+    --p-bd: #222a36;
+    --p-bd2: #303a4a;
+    --p-t1: #e8edf4;
+    --p-t2: #9aa6b6;
+    --p-t3: #6b7686;
+    --p-ac: #58a6ff;
+    --p-ac2: #7cc0ff;
+    --p-ok: #3fb950;
+    --p-warn: #d29922;
+    --p-err: #f85149;
+    --p-font: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif;
+    --p-mono: Consolas, 'Courier New', 'Microsoft YaHei', monospace;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html { scroll-behavior: smooth; }
+  body {
+    background-color: var(--p-bg);
+    background-image:
+      radial-gradient(900px 420px at 12% -8%, rgba(88,166,255,.10), transparent 70%),
+      radial-gradient(700px 380px at 95% 0%, rgba(124,192,255,.06), transparent 70%);
+    color: var(--p-t1);
+    font: 14px/1.65 var(--p-font);
+    -webkit-font-smoothing: antialiased;
+    padding: 34px 24px 90px;
+  }
+  .wrap { max-width: 1180px; margin: 0 auto; }
+
+  /* ── 页头 ── */
+  .eyebrow { font-size: 11px; font-weight: 700; letter-spacing: .14em; color: var(--p-t3); text-transform: uppercase; }
+  .page-head h1 { font-size: 30px; font-weight: 760; letter-spacing: -.01em; margin: 8px 0 10px; }
+  .page-head h1 em {
+    font-style: normal;
+    background: linear-gradient(135deg, #58a6ff, #9cd0ff);
+    -webkit-background-clip: text; background-clip: text; color: transparent;
+  }
+  .page-head p { color: var(--p-t2); font-size: 13.5px; max-width: 820px; line-height: 1.75; }
+
+  /* ── 方案切换（吸顶） ── */
+  .plan-tabs {
+    display: flex; flex-wrap: wrap; gap: 8px; width: fit-content; max-width: 100%;
+    margin-top: 22px; padding: 8px; position: sticky; top: 10px; z-index: 40;
+    border: 1px solid var(--p-bd); border-radius: 14px;
+    background: rgba(12,16,22,.86); backdrop-filter: blur(12px);
+  }
+  .plan-tabs button {
+    display: flex; align-items: center; gap: 8px; white-space: nowrap;
+    padding: 8px 14px; border-radius: 10px; border: 1px solid transparent;
+    background: transparent; color: var(--p-t2); font: inherit; font-size: 13px;
+    cursor: pointer; transition: all .18s;
+  }
+  .plan-tabs button:hover { color: var(--p-t1); background: rgba(255,255,255,.04); }
+  .plan-tabs button.on {
+    color: #fff; background: rgba(88,166,255,.14); border-color: rgba(88,166,255,.4); font-weight: 600;
+  }
+  .plan-tabs small {
+    font-size: 10.5px; padding: 1px 6px; border-radius: 999px;
+    border: 1px solid var(--p-bd2); color: var(--p-t3); font-weight: 500;
+  }
+  .plan-tabs button.on small { color: #9cc9ff; border-color: rgba(88,166,255,.45); }
+
+  /* ── 方案容器 ── */
+  .plan { display: none; margin-top: 26px; }
+  body[data-tab="a"] .plan[data-plan="a"],
+  body[data-tab="b"] .plan[data-plan="b"],
+  body[data-tab="c"] .plan[data-plan="c"],
+  body[data-tab="cmp"] .plan[data-plan="cmp"] { display: block; animation: fadeUp .32s cubic-bezier(.2,.8,.25,1) both; }
+  @keyframes fadeUp { from { opacity: 0; transform: translateY(8px) } to { opacity: 1; transform: none } }
+
+  .plan-head { display: flex; gap: 16px; align-items: flex-start; }
+  .plan-badge {
+    flex-shrink: 0; width: 52px; height: 52px; border-radius: 14px;
+    display: grid; place-items: center; font-size: 20px; font-weight: 800; color: #cfe6ff;
+    background: linear-gradient(150deg, rgba(88,166,255,.24), rgba(88,166,255,.06));
+    border: 1px solid rgba(88,166,255,.35);
+    box-shadow: inset 0 1px 0 rgba(255,255,255,.12);
+  }
+  .plan-head h2 { font-size: 22px; font-weight: 720; letter-spacing: -.01em; display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
+  .plan-head h2 .opt-tag {
+    font-size: 10.5px; font-weight: 700; color: #9cc9ff; padding: 2px 8px; border-radius: 999px;
+    border: 1px solid rgba(88,166,255,.4); background: rgba(88,166,255,.12); letter-spacing: 0;
+  }
+  .plan-lead { color: var(--p-t2); font-size: 13.5px; line-height: 1.75; margin-top: 4px; max-width: 860px; }
+  .plan-meta { display: flex; flex-wrap: wrap; gap: 8px; margin: 14px 0 18px 68px; }
+  .meta-chip {
+    font-size: 11.5px; color: var(--p-t2); padding: 4px 10px; border-radius: 999px;
+    border: 1px solid var(--p-bd); background: var(--p-panel);
+  }
+  .meta-chip b { color: var(--p-t1); font-weight: 650; }
+  .meta-chip.hot b { color: #ffd27a; }
+  .meta-chip.good b { color: #7ee787; }
+
+  /* ── 原型说明条 ── */
+  .mock-cap {
+    display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 10px;
+    margin-bottom: 10px; font-size: 12px; color: var(--p-t3);
+  }
+  .mock-cap b { color: var(--p-t2); font-weight: 600; }
+  .mock-cap .live { display: inline-flex; align-items: center; gap: 7px; color: #7ee787; }
+  .mock-cap .live i { width: 7px; height: 7px; border-radius: 50%; background: #3fb950; box-shadow: 0 0 0 4px rgba(63,185,80,.15); }
+
+  /* ═══════════════════════════════════════════════════════════
+     应用模拟壳：站点主题变量（与仓库 THEMES 保持一致）
+     A 方案由 JS 写入内联变量；B / C 用 .site-* 类切换
+     ═══════════════════════════════════════════════════════════ */
+  .mock {
+    --bg: #0d1117; --s1: #161b22; --s2: #21262d; --bd: #30363d; --bd2: #484f58;
+    --t1: #e6edf3; --t2: #8b949e; --t3: #6e7681; --ac: #58a6ff; --ac2: #388bfd;
+    --info: #3fb950; --warn: #d29922; --err: #f85149; --dbg: #79c0ff; --trc: #d2a8ff;
+    --info-bg: rgba(63,185,80,.12); --info-bd: rgba(63,185,80,.28);
+    --warn-bg: rgba(210,153,34,.12); --warn-bd: rgba(210,153,34,.28);
+    --err-bg: rgba(248,81,73,.12); --err-bd: rgba(248,81,73,.28);
+    --dbg-bg: rgba(121,192,255,.12); --dbg-bd: rgba(121,192,255,.28);
+    --trc-bg: rgba(210,168,255,.12); --trc-bd: rgba(210,168,255,.28);
+    --ok: #3fb950;
+    --grad-accent: linear-gradient(135deg, #58a6ff, #388bfd);
+    --grad-surface: linear-gradient(160deg, rgba(255,255,255,.05), rgba(88,166,255,.03));
+    --grad-glow: radial-gradient(1100px 420px at 12% -12%, rgba(88,166,255,.16), transparent 70%);
+    --surf-hover: rgba(88,166,255,.07); --surf-active: rgba(88,166,255,.13);
+    --ring: rgba(88,166,255,.32); --hi: rgba(255,255,255,.075);
+    --sh-1: 0 1px 2px rgba(0,0,0,.4), 0 4px 14px rgba(0,0,0,.22);
+    --sh-2: 0 8px 24px rgba(0,0,0,.34), 0 20px 44px rgba(0,0,0,.2);
+    position: relative;
+    border: 1px solid var(--bd); border-radius: 16px; overflow: hidden;
+    background: var(--bg); color: var(--t1); font-family: var(--p-font); font-size: 13px;
+    box-shadow: 0 30px 80px rgba(0,0,0,.55), 0 0 0 1px rgba(255,255,255,.03);
+  }
+  .mock.site-light {
+    --bg: #f6f8fa; --s1: #ffffff; --s2: #eef1f4; --bd: #d0d7de; --bd2: #afb8c1;
+    --t1: #1f2328; --t2: #656d76; --t3: #8b949e; --ac: #0969da; --ac2: #0550ae;
+    --info: #1a7f37; --warn: #9a6700; --err: #cf222e; --dbg: #0550ae; --trc: #8250df;
+    --ok: #1a7f37;
+    --grad-accent: linear-gradient(135deg, #0969da, #0550ae);
+    --grad-surface: linear-gradient(160deg, rgba(255,255,255,.92), rgba(9,105,218,.035));
+    --grad-glow: radial-gradient(1100px 420px at 12% -12%, rgba(9,105,218,.12), transparent 70%);
+    --surf-hover: rgba(9,105,218,.07); --surf-active: rgba(9,105,218,.13);
+    --ring: rgba(9,105,218,.24); --hi: rgba(255,255,255,.92);
+    --sh-1: 0 1px 2px rgba(31,35,40,.06), 0 3px 10px rgba(31,35,40,.05);
+    --sh-2: 0 6px 18px rgba(31,35,40,.1), 0 16px 36px rgba(31,35,40,.07);
+  }
+  .mock.site-warm {
+    --bg: #1a1612; --s1: #221c17; --s2: #2c241d; --bd: #3f342a; --bd2: #564738;
+    --t1: #f0e6dc; --t2: #a89888; --t3: #7d6f60; --ac: #d4a06a; --ac2: #c4894a;
+    --info: #8fbc8f; --warn: #d4b06a; --err: #d4847a; --dbg: #9ab0c4; --trc: #c4a8d4;
+    --ok: #8fbc8f;
+    --grad-accent: linear-gradient(135deg, #d4a06a, #c4894a);
+    --grad-surface: linear-gradient(160deg, rgba(255,255,255,.05), rgba(212,160,106,.03));
+    --grad-glow: radial-gradient(1100px 420px at 12% -12%, rgba(212,160,106,.16), transparent 70%);
+    --surf-hover: rgba(212,160,106,.07); --surf-active: rgba(212,160,106,.13);
+    --ring: rgba(212,160,106,.32); --hi: rgba(255,228,190,.09);
+  }
+
+  .mock-bar {
+    display: flex; align-items: center; gap: 8px; padding: 10px 14px;
+    background: var(--s1); border-bottom: 1px solid var(--bd);
+  }
+  .mb-dots { display: flex; gap: 5px; margin-right: 4px; }
+  .mb-dots i { width: 9px; height: 9px; border-radius: 50%; background: var(--bd2); opacity: .8; }
+  .mb-title { font-size: 12px; color: var(--t2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .mb-title b { color: var(--t1); font-weight: 650; }
+  .site-switch { margin-left: auto; display: flex; align-items: center; gap: 6px; font-size: 11px; color: var(--t3); flex-shrink: 0; }
+  .site-switch > span { margin-right: 2px; white-space: nowrap; }
+  .site-switch button {
+    border: 1px solid var(--bd); background: transparent; color: var(--t2);
+    font: inherit; font-size: 11px; padding: 3px 10px; border-radius: 999px; cursor: pointer;
+    transition: all .16s; white-space: nowrap;
+  }
+  .site-switch button:hover { color: var(--t1); border-color: var(--bd2); }
+  .site-switch button.on {
+    color: var(--ac); border-color: var(--ac);
+    background: color-mix(in srgb, var(--ac) 12%, transparent); font-weight: 600;
+  }
+
+  .mock-body { display: grid; grid-template-columns: 146px minmax(0, 1fr); min-height: 440px; }
+  .mock-body.plain { grid-template-columns: minmax(0, 1fr); }
+  .m-side {
+    background: var(--s1); border-right: 1px solid var(--bd); padding: 12px 8px;
+    display: flex; flex-direction: column; gap: 2px;
+  }
+  .ms-caption { font-size: 10px; letter-spacing: .12em; text-transform: uppercase; color: var(--t3); padding: 4px 10px 6px; }
+  .ms-item { display: flex; align-items: center; gap: 8px; padding: 8px 10px; border-radius: 8px; font-size: 12px; color: var(--t2); }
+  .ms-item i { width: 7px; height: 7px; border-radius: 2px; background: var(--t3); opacity: .7; flex-shrink: 0; }
+  .ms-item.on { color: var(--ac); background: color-mix(in srgb, var(--ac) 12%, transparent); font-weight: 600; }
+  .ms-item.on i { background: var(--ac); opacity: 1; }
+
+  .m-split { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); min-width: 0; }
+  .m-split.split-b { grid-template-columns: minmax(0, 1.05fr) minmax(0, 1fr); }
+  .m-split > .pv { border-left: 1px solid var(--bd); }
+  .m-main { min-width: 0; display: flex; flex-direction: column; }
+  .m-main > .pv { border-top: 1px solid var(--bd); }
+
+  /* ═══════════════════════════════════════════════════════════
+     方案 A：分板块设置页模拟（对应 SettingsPage.vue）
+     ═══════════════════════════════════════════════════════════ */
+  .set-page {
+    height: auto; min-height: 640px; max-height: 940px;
+    overflow-y: auto; overflow-x: hidden;
+    padding: 20px 22px 22px;
+    display: flex; flex-direction: column; gap: 16px;
+    background: var(--bg);
+    scrollbar-width: thin; scrollbar-color: var(--bd2) transparent;
+  }
+  .set-page::-webkit-scrollbar { width: 9px; }
+  .set-page::-webkit-scrollbar-track { background: transparent; }
+  .set-page::-webkit-scrollbar-thumb {
+    background: color-mix(in srgb, var(--bd2) 70%, transparent);
+    border: 2px solid transparent; border-radius: 999px; background-clip: padding-box;
+  }
+  .set-page > * { flex-shrink: 0; }
+
+  .set-hero {
+    display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between;
+    gap: 16px; padding: 22px 24px; border-radius: 22px; overflow: hidden; position: relative;
+    background: var(--grad-glow), var(--grad-surface), var(--s1);
+    border: 1px solid var(--bd); box-shadow: var(--sh-2);
+  }
+  .set-hero::after {
+    content: ''; position: absolute; right: -40px; top: -90px; width: 260px; height: 260px; border-radius: 50%;
+    background: var(--grad-accent); opacity: .08; pointer-events: none;
+  }
+  .hero-copy { position: relative; z-index: 1; min-width: 0; }
+  .hero-eyebrow { font-size: 10.5px; font-weight: 700; letter-spacing: .14em; text-transform: uppercase; color: var(--t3); }
+  .hero-copy h1 { font-size: 28px; font-weight: 760; letter-spacing: -.01em; margin: 6px 0 8px; color: var(--t1); line-height: 1.25; }
+  .hero-copy h1 .grad-text { background: var(--grad-accent); -webkit-background-clip: text; background-clip: text; color: transparent; }
+  .hero-copy p { font-size: 12px; color: var(--t2); line-height: 1.7; max-width: 560px; }
+  .hero-side { position: relative; z-index: 1; display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+
+  .chip {
+    display: inline-flex; align-items: center; gap: 5px; padding: 3px 10px; border-radius: 999px;
+    font-size: 11px; font-weight: 600; color: var(--t2); background: var(--s2);
+    border: 1px solid var(--bd); white-space: nowrap;
+  }
+  .chip .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--t3); flex-shrink: 0; }
+  .chip.ok { color: var(--info); background: var(--info-bg); border-color: var(--info-bd); }
+  .chip.ok .dot { background: var(--info); box-shadow: 0 0 0 3px var(--info-bg); }
+  .chip.warn { color: var(--warn); background: var(--warn-bg); border-color: var(--warn-bd); }
+  .chip.warn .dot { background: var(--warn); box-shadow: 0 0 0 3px var(--warn-bg); }
+  .chip.accent { color: var(--ac); background: color-mix(in srgb, var(--ac) 12%, transparent); border-color: color-mix(in srgb, var(--ac) 26%, transparent); }
+
+  .set-body { display: grid; grid-template-columns: 240px minmax(0, 1fr); gap: 16px; align-items: start; }
+  .set-nav {
+    position: sticky; top: 0; z-index: 5;
+    display: flex; flex-direction: column; gap: 8px; padding: 12px;
+    border: 1px solid var(--bd); border-radius: 16px;
+    background: var(--grad-surface), var(--s1); box-shadow: var(--sh-1);
+  }
+  .nav-caption { font-size: 10px; font-weight: 700; letter-spacing: .12em; text-transform: uppercase; color: var(--t3); padding: 2px 12px; }
+  .nav-item {
+    position: relative; display: flex; align-items: center; gap: 12px; width: 100%;
+    padding: 11px 12px; border: 1px solid transparent; border-radius: 12px;
+    background: transparent; color: var(--t2); font: inherit; text-align: left; cursor: pointer;
+  }
+  .nav-item::before {
+    content: ''; position: absolute; left: 0; top: 22%; height: 56%; width: 3px; border-radius: 0 3px 3px 0;
+    background: var(--grad-accent); transform: scaleY(0); transition: transform .2s;
+  }
+  .nav-item:hover { background: var(--surf-hover); }
+  .nav-item.on { color: var(--ac); background: var(--surf-active); border-color: color-mix(in srgb, var(--ac) 24%, transparent); }
+  .nav-item.on::before { transform: scaleY(1); }
+  .nav-ico { width: 18px; height: 18px; flex-shrink: 0; display: grid; place-items: center; color: currentColor; }
+  .nav-ico svg { width: 16px; height: 16px; }
+  .nav-text { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+  .nav-text strong { font-size: 12px; font-weight: 700; }
+  .nav-text small { font-size: 10.5px; color: var(--t3); line-height: 1.4; }
+  .nav-tip { margin-top: 8px; padding-top: 12px; border-top: 1px solid var(--bd); font-size: 10.5px; line-height: 1.6; color: var(--t3); }
+
+  .set-content { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
+  .set-card {
+    padding: 22px 24px; border-radius: 16px; border: 1px solid var(--bd);
+    background: var(--grad-surface), var(--s1); box-shadow: var(--sh-1);
+    scroll-margin-top: 8px;
+  }
+  .card-head { display: flex; align-items: center; gap: 12px; padding-bottom: 14px; margin-bottom: 14px; border-bottom: 1px solid var(--bd); }
+  .card-icon {
+    width: 38px; height: 38px; flex-shrink: 0; display: grid; place-items: center; border-radius: 12px;
+    color: var(--ac); background: color-mix(in srgb, var(--ac) 14%, transparent);
+    border: 1px solid color-mix(in srgb, var(--ac) 22%, transparent);
+    box-shadow: inset 0 1px 0 var(--hi);
+  }
+  .card-icon svg { width: 18px; height: 18px; }
+  .card-title h2 { font-size: 16px; font-weight: 650; color: var(--t1); }
+  .card-title p { font-size: 11px; color: var(--t3); margin-top: 3px; }
+
+  .group-label { font-size: 12px; font-weight: 700; color: var(--t2); letter-spacing: .02em; margin-bottom: 12px; display: flex; align-items: center; gap: 8px; }
+  .group-head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; margin-top: 22px; flex-wrap: wrap; }
+  .group-head .group-label { margin-bottom: 12px; }
+  .group-hint { font-size: 11px; color: var(--t3); text-align: right; }
+
+  .theme-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+  .theme-card {
+    display: flex; flex-direction: column; align-items: flex-start; gap: 8px;
+    padding: 12px 14px; border: 1px solid var(--bd); border-radius: 12px;
+    background: var(--grad-surface), var(--s2); color: var(--t2); font: inherit; text-align: left; cursor: pointer;
+    transition: transform .2s, border-color .2s, box-shadow .2s, color .2s;
+  }
+  .theme-card:hover { transform: translateY(-2px); border-color: var(--bd2); box-shadow: var(--sh-1); color: var(--t1); }
+  .theme-card.on { border-color: var(--ac); color: var(--ac); background: color-mix(in srgb, var(--ac) 10%, var(--s2)); box-shadow: 0 0 0 3px var(--ring); }
+  .theme-name { font-size: 15px; font-weight: 700; }
+  .theme-swatches { display: flex; gap: 4px; }
+  .theme-swatches i { width: 18px; height: 18px; border-radius: 6px; box-shadow: inset 0 1px 0 var(--hi); }
+  .theme-meta { font-size: 10.5px; color: var(--t3); }
+
+  .color-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 8px; }
+  .color-row {
+    display: flex; align-items: center; gap: 8px; padding: 7px 10px; min-width: 0;
+    background: var(--s2); border: 1px solid var(--bd); border-radius: 8px;
+    transition: border-color .2s;
+  }
+  .color-row:hover { border-color: var(--bd2); }
+  .color-row input[type="color"] { width: 24px; height: 24px; flex-shrink: 0; padding: 0; border: none; background: none; cursor: pointer; }
+  .color-row input[type="color"]::-webkit-color-swatch-wrapper { padding: 0; }
+  .color-row input[type="color"]::-webkit-color-swatch { border: 1px solid color-mix(in srgb, var(--t3) 45%, transparent); border-radius: 6px; }
+  .color-name { flex: 1; font-size: 12px; color: var(--t2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .color-value { font-size: 10.5px; color: var(--t3); font-family: var(--p-mono); white-space: nowrap; }
+
+  /* 新增：日志内容主题区块 */
+  .log-block { margin-top: 26px; padding-top: 20px; border-top: 1px dashed var(--bd2); }
+  .new-tag {
+    font-size: 9.5px; font-weight: 700; color: var(--ac); padding: 1px 6px; border-radius: 999px;
+    border: 1px solid color-mix(in srgb, var(--ac) 45%, transparent);
+    background: color-mix(in srgb, var(--ac) 12%, transparent); letter-spacing: 0;
+  }
+  .lt-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+  .lt-card {
+    display: flex; align-items: center; gap: 9px; padding: 8px; min-width: 0;
+    border-radius: 10px; border: 1px solid var(--bd); background: var(--s2);
+    color: var(--t2); font: inherit; cursor: pointer; text-align: left; transition: all .18s;
+  }
+  .lt-card:hover { border-color: var(--bd2); transform: translateY(-1px); }
+  .lt-card.on { border-color: var(--ac); box-shadow: 0 0 0 3px var(--ring); }
+  .lt-card.base { border-color: var(--ac); border-style: dashed; }
+  .lt-card.base .lt-meta small { color: var(--ac); }
+  .lt-thumb { flex: 0 0 94px; display: block; }
+  .lt-meta { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
+  .lt-meta b { font-size: 12px; font-weight: 650; color: var(--t1); white-space: nowrap; }
+  .lt-card.on .lt-meta b { color: var(--ac); }
+  .lt-meta small { font-size: 10.5px; color: var(--t3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+  .preview-box { margin: 14px 0 6px; border: 1px solid var(--bd); border-radius: 12px; overflow: hidden; background: var(--bg); }
+  .preview-bar { display: flex; align-items: center; gap: 10px; padding: 8px 12px; background: var(--s1); border-bottom: 1px solid var(--bd); }
+  .preview-title { display: inline-flex; align-items: center; gap: 6px; font-size: 11px; font-weight: 700; color: var(--t2); white-space: nowrap; }
+  .preview-title i { width: 6px; height: 6px; border-radius: 50%; background: var(--info); box-shadow: 0 0 0 3px var(--info-bg); }
+  .preview-path { font-size: 11px; color: var(--t3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .preview-box .log { min-height: 0; }
+
+  /* ── 分板块设置：面板 / 横向 Tab / 二级分段 ── */
+  .set-panel {
+    padding: 22px 24px 24px; border-radius: 16px; border: 1px solid var(--bd);
+    background: var(--grad-surface), var(--s1); box-shadow: var(--sh-1);
+  }
+  .set-panel[hidden] { display: none; }
+  .panel-head {
+    display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 12px;
+    padding-bottom: 14px; margin-bottom: 16px; border-bottom: 1px solid var(--bd);
+  }
+  .panel-title { display: flex; align-items: center; gap: 12px; min-width: 0; }
+  .panel-title h2 { font-size: 16px; font-weight: 650; color: var(--t1); display: flex; align-items: center; gap: 8px; }
+  .panel-title p { font-size: 11.5px; color: var(--t3); margin-top: 3px; line-height: 1.55; }
+
+  .mock[data-layout="2"] .set-body, .mock[data-layout="3"] .set-body { grid-template-columns: minmax(0, 1fr); gap: 0; }
+  .mock[data-layout="2"] .set-nav, .mock[data-layout="3"] .set-nav {
+    position: static; display: block; padding: 0; border: 0; border-radius: 0;
+    background: transparent; box-shadow: none; gap: 0;
+  }
+  .tab-bar {
+    position: sticky; top: 0; z-index: 6; display: flex; gap: 2px; overflow-x: auto;
+    background: var(--bg); border-bottom: 1px solid var(--bd); padding: 4px 2px 0;
+  }
+  .tab-btn {
+    position: relative; display: inline-flex; align-items: center; gap: 7px; white-space: nowrap;
+    padding: 10px 14px 12px; border: 0; border-radius: 10px 10px 0 0; background: transparent;
+    color: var(--t2); font: inherit; font-size: 13px; font-weight: 600; cursor: pointer;
+  }
+  .tab-btn svg { width: 15px; height: 15px; }
+  .tab-btn:hover { color: var(--t1); background: var(--surf-hover); }
+  .tab-btn.on { color: var(--ac); }
+  .tab-btn.on::after {
+    content: ''; position: absolute; left: 10px; right: 10px; bottom: -1px; height: 2px;
+    border-radius: 2px 2px 0 0; background: var(--grad-accent);
+  }
+  .tab-new {
+    font-size: 9px; font-weight: 700; color: var(--ac); padding: 1px 5px; border-radius: 999px;
+    border: 1px solid color-mix(in srgb, var(--ac) 45%, transparent);
+    background: color-mix(in srgb, var(--ac) 12%, transparent);
+  }
+  .seg {
+    display: inline-flex; gap: 2px; padding: 3px; border-radius: 10px;
+    background: var(--s2); border: 1px solid var(--bd); flex-shrink: 0;
+  }
+  .seg button {
+    display: inline-flex; align-items: center; gap: 5px; border: 0; border-radius: 7px;
+    background: transparent; color: var(--t2); font: inherit; font-size: 12px; font-weight: 600;
+    padding: 5px 12px; cursor: pointer; white-space: nowrap;
+  }
+  .seg button:hover { color: var(--t1); }
+  .seg button.on { background: var(--s1); color: var(--ac); box-shadow: var(--sh-1); }
+  .seg-body { display: flex; flex-direction: column; }
+  .seg-body > .set-panel { padding: 0; border: 0; border-radius: 0; background: transparent; box-shadow: none; }
+  .seg-body > .set-panel > .panel-head { display: none; }
+
+  /* 页面级：布局选择卡 */
+  .layout-pick { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; margin-bottom: 14px; }
+  .layout-pick button {
+    display: flex; flex-direction: column; gap: 4px; text-align: left; padding: 12px 14px;
+    border-radius: 12px; border: 1px solid var(--p-bd); background: var(--p-panel);
+    color: var(--p-t2); font: inherit; cursor: pointer; transition: all .18s;
+  }
+  .layout-pick button:hover { border-color: var(--p-bd2); transform: translateY(-1px); }
+  .layout-pick button.on { border-color: var(--p-ac); background: rgba(88,166,255,.1); box-shadow: 0 0 0 3px rgba(88,166,255,.14); }
+  .layout-pick b { display: flex; align-items: center; gap: 6px; font-size: 12.5px; font-weight: 650; color: var(--p-t1); }
+  .layout-pick button.on b { color: #cfe6ff; }
+  .layout-pick small { font-size: 11px; color: var(--p-t3); line-height: 1.55; }
+  .layout-pick .rec {
+    font-size: 9.5px; font-weight: 700; color: #7ee787; padding: 0 5px; border-radius: 999px;
+    border: 1px solid rgba(126,231,135,.4); background: rgba(126,231,135,.1);
+  }
+
+  /* 字体 / 行为分区字段 */
+  .field {
+    display: grid; grid-template-columns: 180px minmax(0, 1fr) auto; gap: 16px; align-items: center;
+    padding: 12px 0; border-bottom: 1px solid var(--bd);
+  }
+  .field:last-child { border-bottom: 0; padding-bottom: 0; }
+  .field-label { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+  .field-label span { font-size: 12px; font-weight: 650; color: var(--t1); }
+  .field-label small { font-size: 11px; color: var(--t3); line-height: 1.5; }
+  .ctl.select {
+    height: 30px; max-width: 340px; width: 100%; padding: 0 10px; border-radius: 8px;
+    border: 1px solid var(--bd); background: var(--s1); color: var(--t1);
+    font: inherit; font-size: 12px; outline: none;
+  }
+  .ctl.select:focus { border-color: var(--ac); box-shadow: 0 0 0 3px var(--ring); }
+  .radio-group { display: inline-flex; border: 1px solid var(--bd); border-radius: 8px; overflow: hidden; width: fit-content; }
+  .radio-group button {
+    height: 30px; padding: 0 12px; border: 0; border-left: 1px solid var(--bd);
+    background: var(--s1); color: var(--t2); font: inherit; font-size: 12px; font-weight: 600; cursor: pointer;
+  }
+  .radio-group button:first-child { border-left: 0; }
+  .radio-group button:hover { color: var(--ac); }
+  .radio-group button.on { background: var(--ac); color: #fff; }
+
+  .switch {
+    position: relative; width: 36px; height: 20px; border-radius: 999px; border: 0;
+    background: var(--bd2); cursor: pointer; padding: 0; flex-shrink: 0; transition: background .18s;
+  }
+  .switch i {
+    position: absolute; top: 2px; left: 2px; width: 16px; height: 16px; border-radius: 50%;
+    background: #fff; box-shadow: 0 1px 2px rgba(0,0,0,.25); transition: transform .18s;
+  }
+  .switch.on { background: var(--ac); }
+  .switch.on i { transform: translateX(16px); }
+  .ctl.num {
+    width: 110px; height: 30px; padding: 0 8px; text-align: center; border-radius: 8px;
+    border: 1px solid var(--bd); background: var(--s1); color: var(--t1);
+    font: inherit; font-size: 12px; outline: none;
+  }
+  .ctl.num:focus { border-color: var(--ac); box-shadow: 0 0 0 3px var(--ring); }
+  .unit { font-size: 12px; color: var(--t3); white-space: nowrap; }
+  .field-notes {
+    display: flex; flex-direction: column; gap: 8px; margin-top: 16px; padding: 12px 16px;
+    border: 1px solid var(--bd); border-radius: 12px; background: var(--s2);
+  }
+  .field-notes p { display: flex; align-items: flex-start; gap: 8px; font-size: 11px; line-height: 1.65; color: var(--t2); }
+  .field-notes .info-ico { flex-shrink: 0; margin-top: 2px; color: var(--ac); }
+
+  /* 配置分区 */
+  .cfg-status {
+    display: flex; align-items: center; flex-wrap: wrap; gap: 8px; padding: 12px;
+    border: 1px solid var(--bd); border-radius: 8px; background: var(--s2);
+    color: var(--t2); font-size: 12px;
+  }
+  .cfg-tip { margin: 12px 0 0; color: var(--t2); font-size: 12px; line-height: 1.6; }
+  .cfg-block { padding: 16px; border: 1px solid var(--bd); border-radius: 12px; background: var(--s1); margin-top: 14px; }
+  .cfg-head { display: flex; align-items: baseline; gap: 12px; margin-bottom: 12px; flex-wrap: wrap; }
+  .cfg-head h3 { font-size: 13.5px; color: var(--t1); font-weight: 700; }
+  .cfg-head span { color: var(--t3); font-size: 11px; }
+  .cfg-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 8px; }
+  .cfg-item {
+    display: flex; align-items: flex-start; justify-content: space-between; gap: 8px;
+    padding: 8px 12px; border: 1px solid var(--bd); border-radius: 8px; background: var(--s2);
+    min-width: 0; cursor: pointer;
+  }
+  .cfg-item input { margin-top: 2px; accent-color: var(--ac); flex-shrink: 0; }
+  .cfg-item-body { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+  .cfg-item-body b { color: var(--t1); font-size: 12px; font-weight: 600; }
+  .cfg-item-body small { color: var(--t3); font-size: 10.5px; line-height: 1.5; }
+  .chip-mini {
+    flex-shrink: 0; font-style: normal; font-size: 9.5px; font-weight: 600; color: var(--warn);
+    padding: 1px 6px; border-radius: 999px; border: 1px solid var(--warn-bd); background: var(--warn-bg); white-space: nowrap;
+  }
+  .cfg-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 12px; margin-top: 12px; }
+  .cfg-sub { color: var(--t3); font-size: 11px; }
+
+  .btn {
+    display: inline-flex; align-items: center; justify-content: center; height: 32px; padding: 0 14px;
+    border-radius: 8px; border: 1px solid var(--bd); background: var(--s2); color: var(--t1);
+    font: inherit; font-size: 12px; font-weight: 600; cursor: pointer; transition: all .18s; white-space: nowrap;
+  }
+  .btn:hover:not(:disabled) { border-color: var(--ac); color: var(--ac); }
+  .btn:disabled { opacity: .45; cursor: not-allowed; }
+  .btn.primary { border-color: transparent; background: var(--grad-accent); color: #fff; box-shadow: 0 4px 14px color-mix(in srgb, var(--ac) 28%, transparent); }
+  .btn.primary:hover:not(:disabled) { color: #fff; filter: brightness(1.06); }
+  .btn.plain { background: color-mix(in srgb, var(--ac) 10%, transparent); border-color: color-mix(in srgb, var(--ac) 40%, transparent); color: var(--ac); }
+  .btn.plain:hover:not(:disabled) { background: color-mix(in srgb, var(--ac) 16%, transparent); color: var(--ac); }
+
+  .set-bar {
+    position: sticky; bottom: 0; z-index: 6; margin-top: auto;
+    display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 12px;
+    padding: 12px 16px; border: 1px solid var(--bd); border-radius: 16px;
+    background: var(--grad-surface), var(--s1); box-shadow: var(--sh-2);
+  }
+  .bar-note { display: flex; align-items: center; gap: 12px; font-size: 11px; color: var(--t3); flex-wrap: wrap; }
+  .link-btn { border: 0; background: none; color: var(--ac); font: inherit; font-size: 12px; font-weight: 600; cursor: pointer; padding: 0; }
+  .link-btn:hover { text-decoration: underline; }
+  .bar-actions { display: flex; gap: 8px; }
+
+  .mock-toast {
+    position: absolute; left: 50%; bottom: 84px; z-index: 30;
+    transform: translate(-50%, 8px); opacity: 0; pointer-events: none;
+    padding: 8px 16px; border-radius: 10px; font-size: 12px; font-weight: 600;
+    background: var(--s2); color: var(--t1); border: 1px solid var(--bd2); box-shadow: var(--sh-2);
+    transition: opacity .22s, transform .22s; white-space: nowrap;
+  }
+  .mock-toast.show { opacity: 1; transform: translate(-50%, 0); }
+
+  /* 缩略日志（主题卡片 / 主题包） */
+  .thumb {
+    display: flex; flex-direction: column; gap: 2px; padding: 6px 5px 6px 0;
+    border-radius: 7px; font-family: var(--p-mono); font-size: 8.5px; line-height: 1.55;
+    overflow: hidden; border: 1px solid rgba(128,128,128,.18);
+  }
+  .trow {
+    display: flex; align-items: center; gap: 3px; padding: 0 3px 0 4px;
+    border-left: 2px solid transparent; white-space: nowrap; overflow: hidden; border-radius: 2px;
+  }
+  .tkw { font-weight: 700; font-size: 8px; letter-spacing: .02em; }
+  .thumb.mode-focus .trow:first-child { opacity: .38; }
+  .thumb.mode-focus .trow:nth-child(2) { box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--lwarn) 35%, transparent); }
+  .thumb.mode-sql .trow:first-child { opacity: .42; }
+  .thumb.mode-minimal .trow { background: transparent !important; }
+
+  /* ── 日志预览区（B / C 方案用） ── */
+  .pv { display: flex; flex-direction: column; min-width: 0; background: var(--bg); }
+  .pv-toolbar {
+    display: flex; align-items: center; gap: 8px; padding: 8px 12px;
+    border-bottom: 1px solid var(--bd); background: var(--s1);
+  }
+  .pv-path { font-size: 11.5px; color: var(--t2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .pv-path i { font-style: normal; color: var(--t3); margin: 0 3px; }
+  .pv-chip {
+    margin-left: auto; flex-shrink: 0; font-size: 10.5px; font-weight: 600; color: var(--ac);
+    padding: 2px 8px; border-radius: 999px; white-space: nowrap;
+    border: 1px solid color-mix(in srgb, var(--ac) 40%, transparent);
+    background: color-mix(in srgb, var(--ac) 10%, transparent);
+  }
+  .pv-status {
+    display: flex; align-items: center; flex-wrap: wrap; gap: 6px; padding: 6px 12px;
+    border-top: 1px solid var(--bd); background: var(--s1); font-size: 10.5px; color: var(--t3);
+  }
+  .pv-status b { color: var(--t2); font-weight: 650; }
+  .pv-rules { display: flex; flex-wrap: wrap; gap: 6px; padding: 8px 12px; border-top: 1px solid var(--bd); background: var(--s1); }
+  .rule-chip {
+    font-size: 10.5px; color: var(--t2); padding: 2px 8px; border-radius: 6px;
+    background: var(--s2); border: 1px solid var(--bd);
+  }
+
+  /* ═══════════════════════════════════════════════════════════
+     日志行渲染（与仓库 global.css 的 token 语义保持一致）
+     ═══════════════════════════════════════════════════════════ */
+  .log {
+    flex: 1; background: var(--lbg); color: var(--lfg);
+    font-family: var(--p-mono); font-size: 12px; line-height: 1.7;
+    padding: 10px 0 12px; overflow: hidden; min-height: 260px;
+  }
+  .ln { display: flex; border-left: 3px solid transparent; padding-right: 12px; white-space: pre; }
+  .ln:hover { background: var(--lhover); }
+  .ln .no {
+    flex: 0 0 44px; text-align: right; padding-right: 10px;
+    color: var(--lnum); font-size: 10.5px; user-select: none;
+  }
+  .ln .tx { flex: 1; min-width: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+  .ln-I { border-left-color: var(--linfo); }
+  .ln-W { border-left-color: var(--lwarn); background: var(--lwarn-bg); }
+  .ln-E { border-left-color: var(--lerr); background: var(--lerr-bg); }
+  .ln-D { border-left-color: var(--ldbg); }
+  .ln-T { border-left-color: var(--ltrc); }
+  .ts { color: var(--lmuted); }
+  .thr { color: color-mix(in srgb, var(--ltrc) 75%, var(--lfg)); opacity: .9; }
+  .kw { display: inline-block; min-width: 38px; font-weight: 700; }
+  .ln-I .kw { color: var(--linfo); }
+  .ln-W .kw { color: var(--lwarn); }
+  .ln-E .kw { color: var(--lerr); }
+  .ln-D .kw { color: var(--ldbg); }
+  .ln-T .kw { color: var(--ltrc); }
+  .sql-tag {
+    color: var(--lsqltag); background: color-mix(in srgb, var(--lsqltag) 12%, transparent);
+    border: 1px solid color-mix(in srgb, var(--lsqltag) 28%, transparent);
+    border-radius: 3px; padding: 0 4px; font-weight: 600;
+  }
+  .sql { color: var(--lsqlkw); }
+  .sql-kw { color: var(--lsqlkw); font-weight: 700; }
+  .sql-str { color: var(--lsqlstr); }
+  .res { color: var(--lres); font-weight: 600; }
+  .val { color: var(--lsqlstr); }
+  .meth { color: var(--ltrc); }
+  .stk { color: var(--lmuted); font-style: italic; }
+  .exc { color: var(--lerr); font-weight: 700; font-style: normal; }
+  .ln mark.hit {
+    background: color-mix(in srgb, var(--lhl) 62%, transparent); color: var(--lfg);
+    border-radius: 2px; padding: 0 2px; font-weight: 700;
+    box-shadow: 0 0 0 1px color-mix(in srgb, var(--lhl) 45%, transparent);
+  }
+
+  /* ── 方案 C：场景规则（只加容器 class，不改日志解析） ── */
+  .log.mode-focus .ln-I, .log.mode-focus .ln-D, .log.mode-focus .ln-T { opacity: .36; }
+  .log.mode-focus .ln-E {
+    background: color-mix(in srgb, var(--lerr) 24%, transparent);
+    box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--lerr) 32%, transparent);
+  }
+  .log.mode-focus .ln-W { background: color-mix(in srgb, var(--lwarn) 20%, transparent); }
+  .log.mode-focus .ln-S { opacity: 1; }
+  .log.mode-focus .ln-S .stk { color: var(--lfg); font-style: normal; }
+  .log.mode-sql .ln:not(.row-sql):not(.ln-E):not(.ln-W) { opacity: .42; }
+  .log.mode-sql .row-sql {
+    background: color-mix(in srgb, var(--lsqlkw) 9%, transparent);
+    box-shadow: inset 3px 0 0 var(--lsqlkw);
+  }
+  .log.mode-minimal .ln-W, .log.mode-minimal .ln-E { background: transparent; }
+  .log.mode-minimal .ln { border-left-width: 2px; }
+
+  /* ═══════════════════════════════════════════════════════════
+     方案 B：Token 编辑器
+     ═══════════════════════════════════════════════════════════ */
+  .m-editor {
+    border-left: 1px solid var(--bd); background: var(--bg); padding: 14px 16px 16px;
+    display: flex; flex-direction: column; gap: 12px; min-width: 0;
+  }
+  .tk-top { display: flex; flex-direction: column; gap: 10px; }
+  .tk-presets { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+  .tk-label { font-size: 11px; color: var(--t3); margin-right: 2px; }
+  .tk-chip {
+    font: inherit; font-size: 11px; padding: 4px 10px; border-radius: 999px;
+    border: 1px solid var(--bd); background: var(--s1); color: var(--t2);
+    cursor: pointer; transition: all .16s;
+  }
+  .tk-chip:hover { color: var(--t1); border-color: var(--bd2); }
+  .tk-chip.on {
+    color: var(--ac); border-color: var(--ac); font-weight: 600;
+    background: color-mix(in srgb, var(--ac) 12%, transparent);
+  }
+  .tk-save { display: flex; gap: 8px; }
+  .tk-input {
+    flex: 1; min-width: 0; height: 30px; padding: 0 10px; border-radius: 8px;
+    border: 1px solid var(--bd); background: var(--s1); color: var(--t1);
+    font: inherit; font-size: 12px; outline: none;
+  }
+  .tk-input:focus { border-color: var(--ac); box-shadow: 0 0 0 3px color-mix(in srgb, var(--ac) 18%, transparent); }
+  .tk-btn {
+    height: 30px; padding: 0 12px; border-radius: 8px; border: 1px solid transparent;
+    background: linear-gradient(135deg, var(--ac), var(--ac2)); color: #fff;
+    font: inherit; font-size: 12px; font-weight: 600; cursor: pointer; white-space: nowrap;
+  }
+  .tk-btn:hover { filter: brightness(1.08); }
+  .tk-msg { display: none; font-size: 11px; color: var(--ok); }
+  .tk-msg.show { display: block; }
+
+  .tk-group { border: 1px solid var(--bd); border-radius: 10px; padding: 10px 10px 9px; background: var(--s1); }
+  .tk-gtitle { font-size: 10.5px; font-weight: 700; letter-spacing: .08em; color: var(--t3); margin-bottom: 8px; }
+  .tk-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
+  .tk-row {
+    display: flex; align-items: center; gap: 7px; padding: 4px 6px; min-width: 0;
+    border-radius: 7px; border: 1px solid var(--bd); background: var(--s2); cursor: pointer;
+  }
+  .tk-row:hover { border-color: var(--bd2); }
+  .tk-row input[type="color"] {
+    width: 22px; height: 22px; flex-shrink: 0; padding: 0; border: none; background: none; cursor: pointer;
+  }
+  .tk-row input[type="color"]::-webkit-color-swatch-wrapper { padding: 0; }
+  .tk-row input[type="color"]::-webkit-color-swatch { border: 1px solid rgba(128,128,128,.4); border-radius: 5px; }
+  .tk-name { flex: 1; font-size: 11px; color: var(--t2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .tk-val { font-family: var(--p-mono); font-size: 10px; color: var(--t3); }
+  .tk-row.tk-range { grid-column: 1 / -1; cursor: default; }
+  .tk-row input[type="range"] { width: 84px; accent-color: var(--ac); }
+
+  /* ═══════════════════════════════════════════════════════════
+     方案 C：主题包卡片
+     ═══════════════════════════════════════════════════════════ */
+  .m-packs { padding: 14px 16px 14px; }
+  .m-packs .m-card-head { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin-bottom: 10px; }
+  .m-packs .m-card-head b { font-size: 12.5px; font-weight: 700; color: var(--t1); }
+  .m-packs .m-card-head small { font-size: 11px; color: var(--t3); }
+  .pack-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; margin-top: 4px; }
+  .pack-card {
+    display: flex; flex-direction: column; gap: 8px; padding: 9px;
+    border-radius: 12px; border: 1px solid var(--bd); background: var(--s1);
+    color: var(--t2); font: inherit; text-align: left; cursor: pointer; transition: all .18s;
+  }
+  .pack-card:hover { border-color: var(--bd2); transform: translateY(-1px); }
+  .pack-card.on { border-color: var(--ac); box-shadow: 0 0 0 3px color-mix(in srgb, var(--ac) 14%, transparent); }
+  .pack-thumb { display: block; }
+  .pack-card .thumb { height: 62px; }
+  .pack-body { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+  .pack-name { display: flex; align-items: center; gap: 6px; font-size: 12.5px; font-weight: 650; color: var(--t1); }
+  .pack-card.on .pack-name { color: var(--ac); }
+  .pack-name em {
+    font-style: normal; font-size: 9.5px; font-weight: 700; color: #ffd27a;
+    border: 1px solid rgba(255,210,122,.4); background: rgba(255,210,122,.1);
+    padding: 0 5px; border-radius: 999px;
+  }
+  .pack-desc { font-size: 10.5px; color: var(--t3); line-height: 1.5; }
+  .pack-rules { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 2px; }
+  .pack-rules i {
+    font-style: normal; font-size: 9.5px; color: var(--t2); padding: 1px 6px;
+    border-radius: 5px; background: var(--s2); border: 1px solid var(--bd); white-space: nowrap;
+  }
+
+  /* ═══════════════════════════════════════════════════════════
+     设计说明 / 落地改动
+     ═══════════════════════════════════════════════════════════ */
+  .notes { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; margin-top: 18px; }
+  .note-card { border: 1px solid var(--p-bd); border-radius: 14px; background: var(--p-panel); padding: 16px 18px; }
+  .note-card h3 { display: flex; align-items: center; gap: 8px; font-size: 13px; font-weight: 700; color: var(--p-t1); margin-bottom: 8px; }
+  .note-card h3 i { width: 6px; height: 6px; border-radius: 50%; background: var(--p-ac); flex-shrink: 0; }
+  .note-card ol, .note-card ul { margin-left: 18px; display: flex; flex-direction: column; gap: 6px; font-size: 12.5px; color: var(--p-t2); line-height: 1.7; }
+  .note-card b { color: var(--p-t1); font-weight: 600; }
+  .note-card code {
+    font-family: var(--p-mono); font-size: 11.5px; color: #9cc9ff;
+    background: rgba(88,166,255,.1); padding: 1px 5px; border-radius: 4px;
+  }
+
+  /* ═══════════════════════════════════════════════════════════
+     对比页
+     ═══════════════════════════════════════════════════════════ */
+  .table-wrap { margin-top: 18px; border: 1px solid var(--p-bd); border-radius: 14px; overflow-x: auto; }
+  .cmp-table { width: 100%; min-width: 860px; border-collapse: separate; border-spacing: 0; font-size: 12.5px; }
+  .cmp-table th, .cmp-table td { padding: 12px 14px; text-align: left; vertical-align: top; border-bottom: 1px solid var(--p-bd); }
+  .cmp-table tbody tr:last-child th, .cmp-table tbody tr:last-child td { border-bottom: none; }
+  .cmp-table thead th { background: var(--p-panel2); font-size: 12px; color: var(--p-t1); font-weight: 700; }
+  .cmp-table thead th span { display: block; font-size: 10.5px; font-weight: 500; color: var(--p-t3); margin-top: 2px; }
+  .cmp-table tbody th { width: 108px; color: var(--p-t3); font-weight: 600; background: rgba(255,255,255,.015); white-space: nowrap; }
+  .cmp-table td { color: var(--p-t2); line-height: 1.65; }
+  .cmp-table td b { color: var(--p-t1); font-weight: 650; }
+  .cmp-table code { font-family: var(--p-mono); font-size: 11px; color: #9cc9ff; }
+  .cmp-table .reco { background: rgba(88,166,255,.05); }
+  .cmp-table thead th.reco { color: #cfe6ff; }
+
+  .reco-box { display: grid; grid-template-columns: 1.15fr .85fr; gap: 14px; margin-top: 18px; }
+  .reco-main, .reco-side { border: 1px solid var(--p-bd); border-radius: 14px; padding: 18px 20px; background: var(--p-panel); }
+  .reco-main {
+    border-color: rgba(88,166,255,.35);
+    background: linear-gradient(150deg, rgba(88,166,255,.1), rgba(88,166,255,.02) 60%), var(--p-panel);
+  }
+  .reco-main h3, .reco-side h3 { font-size: 15px; font-weight: 700; margin-bottom: 8px; }
+  .reco-main p, .reco-side p { font-size: 12.5px; color: var(--p-t2); line-height: 1.75; }
+  .reco-main ol { margin: 10px 0 0 18px; display: flex; flex-direction: column; gap: 5px; font-size: 12.5px; color: var(--p-t2); line-height: 1.75; }
+  .reco-main b, .reco-side b { color: var(--p-t1); font-weight: 600; }
+  .reco-main code, .reco-side code { font-family: var(--p-mono); font-size: 11px; color: #9cc9ff; }
+  .reco-side ul { margin: 10px 0 0 18px; display: flex; flex-direction: column; gap: 5px; font-size: 12.5px; color: var(--p-t2); line-height: 1.75; }
+
+  .q-list { margin-top: 18px; border: 1px solid var(--p-bd); border-radius: 14px; background: var(--p-panel); padding: 4px 20px; }
+  .q-list > h3 { font-size: 13px; font-weight: 700; padding: 14px 0 4px; }
+  .q-item { display: flex; gap: 12px; padding: 12px 0; border-bottom: 1px solid var(--p-bd); font-size: 12.5px; color: var(--p-t2); line-height: 1.7; }
+  .q-item:last-child { border-bottom: none; }
+  .q-num {
+    flex-shrink: 0; width: 22px; height: 22px; border-radius: 50%; display: grid; place-items: center;
+    font-size: 11px; font-weight: 700; color: var(--p-ac);
+    background: rgba(88,166,255,.12); border: 1px solid rgba(88,166,255,.3);
+  }
+  .q-item b { color: var(--p-t1); font-weight: 600; }
+  .q-item em { font-style: normal; color: #9cc9ff; }
+
+  /* ── 响应式 ── */
+  @media (max-width: 1000px) {
+    .mock-body { grid-template-columns: minmax(0, 1fr); }
+    .m-side { display: none; }
+    .m-split, .m-split.split-b { grid-template-columns: minmax(0, 1fr); }
+    .m-split > .pv, .m-editor { border-left: none; border-top: 1px solid var(--bd); }
+    .pack-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .notes, .reco-box { grid-template-columns: 1fr; }
+    .set-body { grid-template-columns: minmax(0, 1fr); }
+    .set-nav { position: static; flex-direction: row; flex-wrap: wrap; align-items: center; }
+    .nav-caption, .nav-tip { display: none; }
+    .nav-item { width: auto; flex: 1 1 118px; padding: 9px 10px; gap: 9px; }
+    .nav-text small { display: none; }
+    .nav-item::before { display: none; }
+  }
+  @media (max-width: 760px) {
+    .theme-grid, .lt-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .field { grid-template-columns: 1fr auto; gap: 8px; }
+    .field-label { grid-column: 1 / -1; }
+    .cfg-grid { grid-template-columns: 1fr; }
+  }
+  @media (max-width: 640px) {
+    body { padding: 20px 12px 60px; }
+    .page-head h1 { font-size: 24px; }
+    .plan-head { gap: 12px; }
+    .plan-badge { width: 42px; height: 42px; font-size: 16px; border-radius: 12px; }
+    .plan-meta { margin-left: 0; }
+    .lt-grid, .pack-grid, .tk-grid { grid-template-columns: 1fr; }
+    .plan-tabs { position: static; }
+    .set-card { padding: 16px; }
+    .set-page { padding: 14px; }
+  }
+</style>
+</head>
+<body data-tab="a">
+<div class="wrap">
+
+  <header class="page-head">
+    <div class="eyebrow">Design Prototype · Log Viewer v2</div>
+    <h1>日志内容主题 / <em>配色方案</em></h1>
+    <p>站点主题与日志主题解耦：站点主题决定导航、工具栏、设置页等壳层，日志主题只决定日志阅读区。方案 A 已按反馈优化——设置页改为<b>分板块切换</b>（左侧竖向标签 / 顶部横向 Tab / 顶部 Tab + 二级分段三种布局可选），日志主题独立成板块，除了预设卡片，也能像站点主题一样逐个颜色自定义。三个方案都可点击操作。</p>
+    <nav class="plan-tabs" aria-label="方案切换">
+      <button type="button" data-tab="a" class="on">方案 A · 独立主题 <small>分板块</small></button>
+      <button type="button" data-tab="b">方案 B · 配色工作台 <small>中</small></button>
+      <button type="button" data-tab="c">方案 C · 场景主题包 <small>中高</small></button>
+      <button type="button" data-tab="cmp">对比与建议</button>
+    </nav>
+  </header>
+
+  <!-- ════════════════════ 方案 A（分板块设置页） ════════════════════ -->
+  <section class="plan" data-plan="a">
+    <div class="plan-head">
+      <div class="plan-badge">A</div>
+      <div>
+        <h2>日志独立主题 · 分板块设置页 <span class="opt-tag">已按反馈优化</span></h2>
+        <p class="plan-lead">设置项拆成独立板块，用侧边标签或顶部 Tab 切换，一次只看一个板块，不再一页长滚动。日志主题单独成板块：6 张预设卡片 + 14 个日志颜色逐项自定义 + 实时预览，交互与站点「自定义颜色」一致。</p>
+      </div>
+    </div>
+    <div class="plan-meta">
+      <span class="meta-chip">改动量 <b>中 · 1.5–2 天</b></span>
+      <span class="meta-chip">可调粒度 <b>6 个预设 + 14 个日志颜色</b></span>
+      <span class="meta-chip good">推荐指数 <b>★★★★★</b></span>
+    </div>
+
+    <div class="mock-cap">
+      <span class="live"><i></i>可交互原型 · 先选<b>设置页布局</b>，再在模拟设置页里点标签 / Tab 切换板块；改颜色、切预设、换字体字号，日志预览实时变化</span>
+      <span>设置 · 分板块布局</span>
+    </div>
+
+    <div class="layout-pick" role="tablist" aria-label="设置页布局">
+      <button type="button" data-layout="1" class="on">
+        <b>布局 1 · 左侧标签 <span class="rec">推荐</span></b>
+        <small>竖向标签（图标 + 名称 + 一句说明），右侧只显示当前板块；板块再多也放得下</small>
+      </button>
+      <button type="button" data-layout="2">
+        <b>布局 2 · 顶部 Tab + 二级分段</b>
+        <small>4 个顶级 Tab（外观 / 字体 / 行为 / 配置），外观里再分段「站点主题 / 日志主题」</small>
+      </button>
+      <button type="button" data-layout="3">
+        <b>布局 3 · 顶部 Tab（日志主题独立）</b>
+        <small>5 个顶级 Tab：外观 / 日志主题 / 字体 / 行为 / 配置，日志主题单独一页</small>
+      </button>
+    </div>
+
+    <div class="mock" id="mockSettings" data-layout="1">
+      <div class="mock-bar">
+        <span class="mb-dots"><i></i><i></i><i></i></span>
+        <span class="mb-title"><b>偏好设置</b> · 分板块设置页原型</span>
+        <div class="site-switch">
+          <span>演示 · 站点主题</span>
+          <button type="button" data-site="dark" class="on">暗黑</button>
+          <button type="button" data-site="light">明亮</button>
+          <button type="button" data-site="warm">暖色</button>
+        </div>
+      </div>
+
+      <div class="set-page" id="setPage">
+        <!-- Hero -->
+        <header class="set-hero">
+          <div class="hero-copy">
+            <span class="hero-eyebrow">Preferences / 偏好设置</span>
+            <h1>让日志中心<span class="grad-text">更适合你</span></h1>
+            <p>主题、字体与阅读行为集中在这里调整，另可导入导出配置。偏好改动先编辑为草稿，保存后才会应用到全站；离开本页不会写入。</p>
+          </div>
+          <div class="hero-side">
+            <span class="chip ok" id="heroSyncChip"><i class="dot"></i><span id="heroSyncText">设置已同步</span></span>
+            <span class="chip accent" id="heroThemeChip">暗黑主题</span>
+            <span class="chip accent" id="heroLogChip">日志 · 跟随站点</span>
+          </div>
+        </header>
+
+        <div class="set-body" id="setBody">
+          <!-- 分区导航：按布局由 JS 渲染（左侧竖向标签 / 顶部横向 Tab） -->
+          <nav class="set-nav" id="setNav" aria-label="设置分区"></nav>
+
+          <div class="set-content" id="setContent">
+
+            <!-- 站点外观 -->
+            <section class="set-panel" data-panel="site" id="panelSite">
+              <header class="panel-head">
+                <div class="panel-title">
+                  <span class="card-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3a9 9 0 1 0 0 18c1.4 0 2.2-.9 2.2-2 0-1.5 1-2.2 2.3-2.2H18a3 3 0 0 0 3-3c0-5.4-4-10.8-9-10.8z"/><circle cx="7.8" cy="11.5" r="1.1" fill="currentColor" stroke="none"/><circle cx="10.8" cy="7.6" r="1.1" fill="currentColor" stroke="none"/><circle cx="15.4" cy="8.4" r="1.1" fill="currentColor" stroke="none"/></svg></span>
+                  <div>
+                    <h2>站点外观</h2>
+                    <p>导航、工具栏、设置页等壳层；调整任意颜色会切换为「自定义」主题</p>
+                  </div>
+                </div>
+              </header>
+              <p class="group-label">主题预设</p>
+              <div class="theme-grid" id="siteThemeGrid"></div>
+              <div class="group-head">
+                <p class="group-label">自定义颜色</p>
+                <span class="group-hint">调整任意颜色会切换为「自定义」主题</span>
+              </div>
+              <div class="color-grid" id="siteColorGrid"></div>
+            </section>
+
+            <!-- 日志主题 -->
+            <section class="set-panel" data-panel="log" id="panelLog">
+              <header class="panel-head">
+                <div class="panel-title">
+                  <span class="card-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="3.5" y="5" width="17" height="14" rx="2.5"/><path d="M7.5 10l2.4 2-2.4 2M12.6 14h4"/></svg></span>
+                  <div>
+                    <h2>日志内容主题 <span class="new-tag">新增</span></h2>
+                    <p>只作用于日志阅读区，与站点主题互不覆盖；预设换肤或逐项改色，下方预览即时生效</p>
+                  </div>
+                </div>
+              </header>
+              <div class="group-head" style="margin-top:0">
+                <p class="group-label">主题预设</p>
+                <span class="group-hint" id="logGroupHint">当前：跟随站点 · 深色控制台</span>
+              </div>
+              <div class="lt-grid" id="logThemeGrid"></div>
+
+              <div class="preview-box">
+                <div class="preview-bar">
+                  <span class="preview-title"><i></i>实时预览</span>
+                  <span class="preview-path">测试环境 › order-service / error.log</span>
+                  <span class="pv-chip" id="previewChip">跟随站点 · 深色控制台</span>
+                </div>
+                <div class="log" id="logPreview"></div>
+              </div>
+
+              <div class="group-head">
+                <p class="group-label">日志自定义颜色</p>
+                <span class="group-hint">调整任意颜色会切换为「自定义」日志主题</span>
+              </div>
+              <div class="color-grid" id="logColorGrid"></div>
+            </section>
+
+            <!-- 布局 2 的外观容器：站点 / 日志面板会被 JS 移入这里 -->
+            <div class="set-panel" data-panel="appearance" id="panelAppearance" hidden>
+              <header class="panel-head">
+                <div class="panel-title">
+                  <span class="card-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3a9 9 0 1 0 0 18c1.4 0 2.2-.9 2.2-2 0-1.5 1-2.2 2.3-2.2H18a3 3 0 0 0 3-3c0-5.4-4-10.8-9-10.8z"/><circle cx="7.8" cy="11.5" r="1.1" fill="currentColor" stroke="none"/><circle cx="10.8" cy="7.6" r="1.1" fill="currentColor" stroke="none"/><circle cx="15.4" cy="8.4" r="1.1" fill="currentColor" stroke="none"/></svg></span>
+                  <div>
+                    <h2>外观与主题</h2>
+                    <p>站点主题与日志内容主题各自独立，用右侧分段切换</p>
+                  </div>
+                </div>
+                <div class="seg" role="tablist" aria-label="外观子分区">
+                  <button type="button" data-sub="site" class="on">站点主题</button>
+                  <button type="button" data-sub="log">日志主题</button>
+                </div>
+              </header>
+              <div class="seg-body" id="appearanceBody"></div>
+            </div>
+
+            <!-- 字体与排版 -->
+            <section class="set-panel" data-panel="typography" id="panelTypography">
+              <header class="panel-head">
+                <div class="panel-title">
+                  <span class="card-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20l1.2-4.2L16.4 4.6a1.8 1.8 0 0 1 2.6 0l.4.4a1.8 1.8 0 0 1 0 2.6L8.2 18.8 4 20z"/><path d="M14.6 6.4l3 3"/></svg></span>
+                  <div>
+                    <h2>字体与排版</h2>
+                    <p>界面字体、日志字体、基础字号与行高；日志相关项会同步到日志主题的实时预览</p>
+                  </div>
+                </div>
+              </header>
+              <div class="field">
+                <div class="field-label"><span>界面字体</span><small>导航栏、卡片与表单文字</small></div>
+                <select class="ctl select" data-font="ui" aria-label="界面字体">
+                  <option value="0">-apple-system …</option>
+                  <option value="1">Microsoft YaHei …</option>
+                  <option value="2">system-ui</option>
+                </select>
+              </div>
+              <div class="field">
+                <div class="field-label"><span>日志字体</span><small>仅影响日志阅读区，推荐等宽字体</small></div>
+                <select class="ctl select" data-font="log" aria-label="日志字体">
+                  <option value="0">Consolas …</option>
+                  <option value="1">Consolas</option>
+                  <option value="2">monospace</option>
+                </select>
+              </div>
+              <div class="field">
+                <div class="field-label"><span>基础字号</span><small>全站正文与控件文字</small></div>
+                <div class="radio-group" data-size="base" role="group" aria-label="基础字号">
+                  <button type="button" data-val="12px">12px</button>
+                  <button type="button" data-val="13px">13px</button>
+                  <button type="button" data-val="14px">14px</button>
+                  <button type="button" data-val="15px">15px</button>
+                  <button type="button" data-val="16px">16px</button>
+                </div>
+              </div>
+              <div class="field">
+                <div class="field-label"><span>日志字号</span><small>日志行文字大小</small></div>
+                <div class="radio-group" data-size="log" role="group" aria-label="日志字号">
+                  <button type="button" data-val="11px">11px</button>
+                  <button type="button" data-val="12px">12px</button>
+                  <button type="button" data-val="13px">13px</button>
+                  <button type="button" data-val="14px">14px</button>
+                  <button type="button" data-val="15px">15px</button>
+                </div>
+              </div>
+              <div class="field">
+                <div class="field-label"><span>日志行高</span><small>日志行之间的垂直距离</small></div>
+                <div class="radio-group" data-size="lh" role="group" aria-label="日志行高">
+                  <button type="button" data-val="1.4">1.4</button>
+                  <button type="button" data-val="1.5">1.5</button>
+                  <button type="button" data-val="1.65">1.65</button>
+                  <button type="button" data-val="1.8">1.8</button>
+                  <button type="button" data-val="2.0">2.0</button>
+                </div>
+              </div>
+            </section>
+
+            <!-- 阅读与加载行为 -->
+            <section class="set-panel" data-panel="behavior" id="panelBehavior">
+              <header class="panel-head">
+                <div class="panel-title">
+                  <span class="card-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="M4 7h9M17 7h3M4 12h3M11 12h9M4 17h11M19 17h1"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="12" r="2"/><circle cx="17" cy="17" r="2"/></svg></span>
+                  <div>
+                    <h2>阅读与加载行为</h2>
+                    <p>滚动、换行、折叠阈值与日志拉取上限</p>
+                  </div>
+                </div>
+              </header>
+              <div class="field">
+                <div class="field-label"><span>自动滚动到末尾</span><small>加载完成后定位到最新日志</small></div>
+                <button type="button" class="switch on" role="switch" aria-checked="true" aria-label="自动滚动到末尾" data-sw="autoScroll"><i></i></button>
+              </div>
+              <div class="field">
+                <div class="field-label"><span>自动换行</span><small>超长行自动折行；关闭后可横向滚动查看完整内容</small></div>
+                <button type="button" class="switch on" role="switch" aria-checked="true" aria-label="自动换行" data-sw="wordWrap"><i></i></button>
+              </div>
+              <div class="field">
+                <div class="field-label"><span>SQL 快捷过滤</span><small>在过滤条显示「隐藏 SQL」开关，一键隐藏 SQL 语句行</small></div>
+                <button type="button" class="switch on" role="switch" aria-checked="true" aria-label="SQL 快捷过滤" data-sw="showSqlQuickFilter"><i></i></button>
+              </div>
+              <div class="field">
+                <div class="field-label"><span>超行折叠</span><small>仅折叠单条日志的预览，不是整页截断</small></div>
+                <button type="button" class="switch on" role="switch" aria-checked="true" aria-label="超行折叠" data-sw="foldOverLimit"><i></i></button>
+              </div>
+              <div class="field" data-fold-row>
+                <div class="field-label"><span>折叠阈值</span><small>单条日志视觉行数超过 N 行才折叠</small></div>
+                <input class="ctl num" type="number" min="1" max="50000" step="1" value="5" data-num="foldMaxLines" aria-label="折叠阈值">
+                <span class="unit">行</span>
+              </div>
+              <div class="field">
+                <div class="field-label"><span>尾部下载</span><small>每次请求文件末尾的大小（不设上限，按文件大小填写即可）；行数不再限制，由该值决定</small></div>
+                <input class="ctl num" type="number" min="1" step="1" value="10" data-num="tailMB" aria-label="尾部下载">
+                <span class="unit">MB</span>
+              </div>
+
+              <p class="group-label" style="margin-top:22px">上下文弹窗</p>
+              <div class="field">
+                <div class="field-label"><span>上下文初始</span><small>打开时中心行前后各取多少行</small></div>
+                <input class="ctl num" type="number" min="0" max="50" step="1" value="10" data-num="ctxInitial" aria-label="上下文初始行数">
+                <span class="unit">行</span>
+              </div>
+              <div class="field">
+                <div class="field-label"><span>懒加载步长</span><small>滚到边界时每次追加的行数</small></div>
+                <input class="ctl num" type="number" min="1" max="20" step="1" value="5" data-num="ctxLazy" aria-label="懒加载步长">
+                <span class="unit">行 / 次</span>
+              </div>
+              <div class="field">
+                <div class="field-label"><span>单侧上限</span><small>前后各计，达到上限后停止加载</small></div>
+                <input class="ctl num" type="number" min="10" max="500" step="5" value="50" data-num="ctxMax" aria-label="上下文单侧上限">
+                <span class="unit">行</span>
+              </div>
+
+              <div class="field-notes">
+                <p><svg class="info-ico" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 7.5v.5"/></svg>更改仅在点击底部「保存设置」后写入；最大行数 / 尾部下载变化会重新拉取当前日志，上下文参数只影响弹窗。</p>
+                <p><svg class="info-ico" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 7.5v.5"/></svg>尾部下载只请求文件末尾（HTTP Range），不是整文件；状态栏「大小」是远端文件总大小，「已下」才是本次下载量。</p>
+              </div>
+            </section>
+
+            <!-- 配置导入与导出 -->
+            <section class="set-panel" data-panel="config" id="panelConfig">
+              <header class="panel-head">
+                <div class="panel-title">
+                  <span class="card-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7.5A2.5 2.5 0 0 1 5.5 5h3.6l2 2h7.4A2.5 2.5 0 0 1 21 9.5v7A2.5 2.5 0 0 1 18.5 19h-13A2.5 2.5 0 0 1 3 16.5v-9z"/></svg></span>
+                  <div>
+                    <h2>配置导入与导出</h2>
+                    <p>备份服务清单与本地偏好，或迁移到另一台机器</p>
+                  </div>
+                </div>
+              </header>
+              <div class="cfg-status">
+                <span class="chip ok"><i class="dot"></i>服务配置可读写</span>
+                <span>服务配置来自 config/logs.json 与 config/access.json，写入前会在 backup/ 生成备份。</span>
+              </div>
+              <p class="cfg-tip">导出文件含内网地址与白名单 IP，请妥善保管；代理账号密码（.env）不会进入归档。</p>
+
+              <div class="cfg-block">
+                <div class="cfg-head">
+                  <h3>导出配置</h3>
+                  <span>勾选要打包的内容，生成一个 JSON 文件</span>
+                </div>
+                <div class="cfg-grid">
+                  <label class="cfg-item">
+                    <input type="checkbox" checked>
+                    <span class="cfg-item-body"><b>服务与环境配置</b><small>config/logs.json，含内网地址</small></span>
+                    <em class="chip-mini">含内网 IP</em>
+                  </label>
+                  <label class="cfg-item">
+                    <input type="checkbox" checked>
+                    <span class="cfg-item-body"><b>访问统计配置</b><small>config/access.json，含 IP 白名单</small></span>
+                    <em class="chip-mini">含内网 IP</em>
+                  </label>
+                  <label class="cfg-item">
+                    <input type="checkbox" checked>
+                    <span class="cfg-item-body"><b>主题与偏好设置</b><small>主题、字体、阅读与加载行为</small></span>
+                  </label>
+                  <label class="cfg-item">
+                    <input type="checkbox" checked>
+                    <span class="cfg-item-body"><b>日志文件名索引</b><small>已探测的归档列表，免重新扫描目录</small></span>
+                  </label>
+                  <label class="cfg-item">
+                    <input type="checkbox" checked>
+                    <span class="cfg-item-body"><b>过滤条件历史</b><small>最近使用的过滤组合</small></span>
+                  </label>
+                  <label class="cfg-item">
+                    <input type="checkbox" checked>
+                    <span class="cfg-item-body"><b>界面状态</b><small>导航折叠、搜索工具抽屉固定态</small></span>
+                  </label>
+                </div>
+                <div class="cfg-actions">
+                  <button type="button" class="btn plain" data-demo="原型演示：实际会导出配置归档 JSON（含内网地址，请妥善保管）">导出配置</button>
+                  <span class="cfg-sub" id="cfgCount">已选 6 项</span>
+                </div>
+              </div>
+
+              <div class="cfg-block">
+                <div class="cfg-head">
+                  <h3>导入配置</h3>
+                  <span>先预览归档内容，再逐项勾选要覆盖的配置</span>
+                </div>
+                <div class="cfg-actions">
+                  <button type="button" class="btn" data-demo="原型演示：实际会打开文件选择框，先预览归档再逐项导入">选择配置文件</button>
+                  <span class="cfg-sub">单个 JSON，最大 2 MB；服务端配置写入另限 1 MB</span>
+                </div>
+              </div>
+            </section>
+
+          </div>
+        </div>
+
+        <!-- 底部保存条（吸底） -->
+        <footer class="set-bar">
+          <div class="bar-note">
+            <button type="button" class="link-btn" id="btnReset">恢复默认</button>
+            <span id="barNote">当前设置已与本地存储同步</span>
+          </div>
+          <div class="bar-actions">
+            <button type="button" class="btn" id="btnDiscard" disabled>放弃更改</button>
+            <button type="button" class="btn primary" id="btnSave" disabled>保存设置</button>
+          </div>
+        </footer>
+      </div>
+
+      <div class="mock-toast" id="mockToast"></div>
+    </div>
+
+    <div class="notes">
+      <div class="note-card">
+        <h3><i></i>设计要点</h3>
+        <ol>
+          <li><b>按板块切换，不再一页长滚动</b>：一次只显示一个板块；切换标签不丢草稿，底部保存条常驻，hero 的同步徽标照常提示未保存状态。</li>
+          <li><b>板块拆分</b>：站点外观（3 预设 + 15 色）、日志主题（6 预设 + 实时预览 + 14 色）、字体排版、阅读行为、配置迁移。日志主题独立成板块，外观页不再被 14 个日志颜色撑长。</li>
+          <li><b>三种布局任选</b>：布局 1 左侧竖向标签（图标 + 名称 + 一句说明，板块再多也放得下）；布局 2 顶部 4 个 Tab，外观内用分段控件切「站点主题 / 日志主题」；布局 3 顶部 5 个 Tab，日志主题直接作为顶级 Tab 并带「新」标记。</li>
+          <li><b>日志主题能力不变</b>：预设卡片换肤 + 14 个日志颜色逐项自定义（与站点自定义颜色同款交互）+ 实时预览；改任意日志颜色自动切「自定义」并记住基于的预设，提示「当前：自定义（基于浅色纸面）· 点预设可重新套用」。</li>
+        </ol>
+      </div>
+      <div class="note-card">
+        <h3><i></i>落地改动</h3>
+        <ul>
+          <li><code>SettingsPage.vue</code>：把「锚点滚动 + 卡片平铺」改为「<code>activeSection</code> 状态 + 只渲染当前面板」，模板按布局输出竖向标签或横向 Tab；<code>sections</code> 继续由 <code>SETTINGS_SECTIONS</code> 驱动，加 <code>tab</code> / <code>desc</code> 字段即可。</li>
+          <li><code>SettingsAppearance.vue</code> 拆成 <code>SettingsSiteTheme.vue</code>（站点预设 + 自定义颜色）与 <code>SettingsLogTheme.vue</code>（日志预设 + 预览 + 日志颜色）；选布局 2 时外观面板内用 <code>el-segmented</code> 做二级分段。</li>
+          <li><code>constants/themes.js</code> 新增 <code>LOG_THEMES</code> 与 <code>LOG_TOKEN_LABELS</code>（14 项）；<code>useSettings.js</code> 的 <code>DEFAULTS</code> 增加 <code>logTheme: 'auto'</code> 与 <code>logColors: null</code>，<code>apply()</code> 按 <code>logTheme</code> 取色板（旧配置缺字段默认 <code>auto</code>，行为不变）。</li>
+          <li><code>SettingsPage.vue</code> 的 <code>snapshot / copyInto</code> 补 <code>logTheme</code>、<code>logColors</code>；<code>configBundle.js</code> 不用改（<code>settings</code> 段整体读写，新字段自动进归档）。</li>
+          <li>草稿语义不变：切换 Tab 只改可见面板，<code>draft</code> 仍留在 <code>SettingsPage</code>；保存 / 放弃 / 恢复默认走原有 <code>commit</code> 链路。</li>
+        </ul>
+      </div>
+    </div>
+  </section>
+
+  <!-- ════════════════════ 方案 B ════════════════════ -->
+  <section class="plan" data-plan="b">
+    <div class="plan-head">
+      <div class="plan-badge">B</div>
+      <div>
+        <h2>日志配色工作台 · Token 级自定义</h2>
+        <p class="plan-lead">把日志区所有可着色的 token 摊开给用户：左侧实时预览，右侧按「基础 / 级别 / 语法 / 交互」分组调色，可从预设起步，也可以另存为命名主题。</p>
+      </div>
+    </div>
+    <div class="plan-meta">
+      <span class="meta-chip">改动量 <b>中 · 2–3 天</b></span>
+      <span class="meta-chip">可调粒度 <b>Token 级（14 项 + 底色浓度）</b></span>
+      <span class="meta-chip good">推荐指数 <b>★★★★☆</b></span>
+    </div>
+
+    <div class="mock-cap">
+      <span class="live"><i></i>可交互原型 · <b>直接拖动右侧色块改色</b>，左侧日志实时变化；点预设可一键载入</span>
+      <span>设置 › 日志配色</span>
+    </div>
+
+    <div class="mock site-dark" id="mockB">
+      <div class="mock-bar">
+        <span class="mb-dots"><i></i><i></i><i></i></span>
+        <span class="mb-title"><b>设置</b> › 日志配色</span>
+        <div class="site-switch">
+          <span>站点主题</span>
+          <button type="button" data-site="dark" class="on">暗黑</button>
+          <button type="button" data-site="light">明亮</button>
+          <button type="button" data-site="warm">暖色</button>
+        </div>
+      </div>
+      <div class="mock-body plain">
+        <div class="m-split split-b">
+          <div class="pv">
+            <div class="pv-toolbar">
+              <span class="pv-path">测试环境 <i>›</i> order-service <i>/</i> error.log</span>
+              <span class="pv-chip" id="tkChipB">深色控制台</span>
+            </div>
+            <div class="log" id="logB"></div>
+            <div class="pv-status">
+              <span>实时预览</span><span><b>13</b> 行</span><span>调整右侧任意颜色立即生效</span>
+            </div>
+          </div>
+          <div class="m-editor">
+            <div class="tk-top">
+              <div class="tk-presets" id="tkPresetsB"></div>
+              <div class="tk-save">
+                <input class="tk-input" id="tkNameB" value="我的日志主题" aria-label="主题名称" maxlength="20">
+                <button class="tk-btn" type="button" id="tkSaveB">另存为自定义</button>
+              </div>
+              <div class="tk-msg" id="tkMsgB"></div>
+            </div>
+            <div id="tkEditorB"></div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="notes">
+      <div class="note-card">
+        <h3><i></i>设计要点</h3>
+        <ol>
+          <li><b>独立设置分区「日志配色」</b>：与外观平级，避免外观页过长；左侧预览固定，改色即时可见。</li>
+          <li><b>Token 分组</b>：基础（背景 / 正文 / 时间戳 / 行号）、级别（5 色 + 行底色浓度）、语法（SQL 标签 / 关键字 / 字符串 / 结果）、交互（搜索命中）。</li>
+          <li><b>预设起步 + 自定义沉淀</b>：5 个预设一键载入，改任意颜色即变「自定义」，可命名另存、导出 JSON、导入分享。</li>
+          <li><b>与站点解耦</b>：右上角切站点主题时，日志区配色保持不变（见原型）。</li>
+        </ol>
+      </div>
+      <div class="note-card">
+        <h3><i></i>落地改动</h3>
+        <ul>
+          <li>新增 <code>SettingsLogTheme.vue</code> 分区 + <code>constants/logThemeTokens.js</code>（token 定义 / 默认值 / 校验）。</li>
+          <li><code>useSettings.js</code>：<code>DEFAULTS.logTheme = { preset: 'auto', tokens: null, custom: [] }</code>；<code>apply()</code> 优先用 <code>tokens</code>，否则回退到预设色板。</li>
+          <li><code>settingsOptions.js</code>：<code>SETTINGS_SECTIONS</code> 加一项，模板与路由自动发现；<code>configBundle.js</code> 的 settings 段自动覆盖。</li>
+          <li>自定义主题列表持久化到 settings；需处理旧配置缺 <code>tokens</code> 字段与非法色值兜底。</li>
+        </ul>
+      </div>
+    </div>
+  </section>
+
+  <!-- ════════════════════ 方案 C ════════════════════ -->
+  <section class="plan" data-plan="c">
+    <div class="plan-head">
+      <div class="plan-badge">C</div>
+      <div>
+        <h2>场景化日志主题包 · 色板 + 规则</h2>
+        <p class="plan-lead">主题不只是换色，而是「色板 + 着色规则」的场景包：SQL 分析让 SQL 行浮出来，异常聚焦把普通日志压暗，极简去掉整行底色，纸面打印给截图用。</p>
+      </div>
+    </div>
+    <div class="plan-meta">
+      <span class="meta-chip">改动量 <b>中偏高 · 1.5–2.5 天</b></span>
+      <span class="meta-chip">可调粒度 <b>场景级（6 个主题包）</b></span>
+      <span class="meta-chip">推荐指数 <b>★★★☆☆</b></span>
+    </div>
+
+    <div class="mock-cap">
+      <span class="live"><i></i>可交互原型 · <b>点击主题包卡片</b>，下方日志区同时切换配色与着色规则</span>
+      <span>设置 › 外观 › 日志主题包</span>
+    </div>
+
+    <div class="mock site-dark" id="mockC">
+      <div class="mock-bar">
+        <span class="mb-dots"><i></i><i></i><i></i></span>
+        <span class="mb-title"><b>设置</b> › 外观 › 日志主题包</span>
+        <div class="site-switch">
+          <span>站点主题</span>
+          <button type="button" data-site="dark" class="on">暗黑</button>
+          <button type="button" data-site="light">明亮</button>
+          <button type="button" data-site="warm">暖色</button>
+        </div>
+      </div>
+      <div class="mock-body plain">
+        <div class="m-main">
+          <div class="m-packs">
+            <div class="m-card-head"><b>日志主题包</b><small>每个主题 = 一套配色 + 一组着色规则，点一下整块日志区立即换装</small></div>
+            <div class="pack-grid" id="packGridC"></div>
+          </div>
+          <div class="pv">
+            <div class="pv-toolbar">
+              <span class="pv-path">测试环境 <i>›</i> order-service <i>/</i> error.log</span>
+              <span class="pv-chip" id="pvChipC">默认标准</span>
+            </div>
+            <div class="log" id="logC"></div>
+            <div class="pv-rules" id="pvRulesC"></div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="notes">
+      <div class="note-card">
+        <h3><i></i>设计要点</h3>
+        <ol>
+          <li><b>主题包卡片</b>：每个包带缩略日志预览 + 规则标签，选之前就能看出差别。</li>
+          <li><b>规则层很轻</b>：在现有 <code>.ln-I / .ln-W / .ln-E</code> 基础上，给日志容器加 <code>mode-sql / mode-focus / mode-minimal</code> 三个 class，纯 CSS 实现，不改日志解析与虚拟列表。</li>
+          <li><b>可叠加方案 B</b>：主题包选完仍可进「自定义」微调，另存为「我的主题包」。</li>
+          <li><b>两处入口</b>：设置页卡片组 + 日志工具栏快切（带当前主题名）。</li>
+        </ol>
+      </div>
+      <div class="note-card">
+        <h3><i></i>落地改动</h3>
+        <ul>
+          <li><code>constants/logThemes.js</code>：<code>LOG_THEME_PACKS</code>（palette + mode + rules 描述）。</li>
+          <li><code>global.css</code>：新增 3 组 <code>mode-*</code> 规则；<code>LogViewer.vue</code> 的 <code>.log-wrap</code> 绑定 <code>mode-${logTheme.mode}</code>。</li>
+          <li><code>LogContextDialog.vue</code> 也要带同一个 mode class，否则上下文弹窗里规则不生效。</li>
+          <li>规则与行折叠、悬停、查找高亮有样式交叉，需要逐条回归（尤其 <code>mode-focus</code> 的透明度叠加）。</li>
+        </ul>
+      </div>
+    </div>
+  </section>
+
+  <!-- ════════════════════ 对比与建议 ════════════════════ -->
+  <section class="plan" data-plan="cmp">
+    <div class="plan-head">
+      <div class="plan-badge">对比</div>
+      <div>
+        <h2>三套方案怎么选</h2>
+        <p class="plan-lead">优化后的 A 已经覆盖「预设换肤 + 逐 token 自定义 + 实时预览 + 分板块设置页」，是完整可落地的首期方案；B 更偏独立工作台（左预览右编辑、可存多套主题），C 偏场景化着色规则。三者数据模型同源，可以逐步升级。</p>
+      </div>
+    </div>
+
+    <div class="table-wrap">
+      <table class="cmp-table">
+        <thead>
+          <tr>
+            <th style="width:110px">维度</th>
+            <th class="reco">方案 A · 独立主题（分板块）<span>预设 + 自定义颜色 + 分板块设置页</span></th>
+            <th>方案 B · 配色工作台<span>独立编辑工作台</span></th>
+            <th>方案 C · 场景主题包<span>配色 + 规则</span></th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <th>核心理念</th>
+            <td class="reco">站点主题与日志主题解耦；设置项拆成独立板块切换查看；日志主题 = 6 个预设 + 14 个日志颜色逐项自定义，内嵌实时预览</td>
+            <td>独立的日志配色分区：左预览右编辑，按 token 分组，可存多套命名主题</td>
+            <td>主题 = 色板 + 着色规则，按阅读场景打包</td>
+          </tr>
+          <tr>
+            <th>设置入口</th>
+            <td class="reco">设置 › 左侧标签或顶部 Tab › 日志主题（独立板块）</td>
+            <td>设置 › 日志配色（新增分区）</td>
+            <td>设置 › 外观 › 主题包（+ 工具栏快切）</td>
+          </tr>
+          <tr>
+            <th>可调粒度</th>
+            <td class="reco">预设级 + Token 级（14 个日志颜色，单套自定义）</td>
+            <td>Token 级（14 个 + 行底色浓度，多套自定义主题）</td>
+            <td>场景级（6 个主题包）</td>
+          </tr>
+          <tr>
+            <th>与站点主题</th>
+            <td class="reco"><b>完全解耦</b>，默认「跟随站点」保持现状</td>
+            <td>完全解耦</td>
+            <td>完全解耦</td>
+          </tr>
+          <tr>
+            <th>代码改动</th>
+            <td class="reco">中：<code>themes.js</code> 增 <code>LOG_THEMES</code>、<code>useSettings</code> 增 <code>logTheme / logColors</code>、设置页改分板块切换（<code>activeSection</code> + 标签/Tab）、外观拆为站点主题与日志主题两块</td>
+            <td>中：新增设置分区 + token 编辑器 + 实时预览 + 多套自定义持久化</td>
+            <td>中偏高：主题包定义 + <code>mode-*</code> 规则 + 工具栏入口 + 弹窗同步</td>
+          </tr>
+          <tr>
+            <th>工作量估计</th>
+            <td class="reco"><b>1.5–2 天</b></td>
+            <td><b>2–3 天</b></td>
+            <td><b>1.5–2.5 天</b></td>
+          </tr>
+          <tr>
+            <th>主要风险</th>
+            <td class="reco">设置页结构改动需回归草稿 / 保存 / 恢复默认与 keep-alive；自定义只保留一套（要换预设即覆盖）；旧版锚点滚动逻辑需移除</td>
+            <td>设置页复杂度上升；旧配置字段兼容</td>
+            <td>规则与虚拟列表 / 折叠 / 上下文弹窗的样式耦合点多</td>
+          </tr>
+          <tr>
+            <th>适合场景</th>
+            <td class="reco">想快速上线，同时保留逐项微调能力</td>
+            <td>重度用户多、需要保存多套配色方案</td>
+            <td>想用主题表达阅读场景、做差异化</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+
+    <div class="reco-box">
+      <div class="reco-main">
+        <h3>推荐路径：直接落地方案 A（已含分板块设置页 + 自定义颜色）</h3>
+        <p>优化后的 A 用一套 <code>logTheme + logColors</code> 数据结构就能覆盖预设和自定义两种用法，天然兼容方案 B 的 token 模型：以后要把自定义升级成独立工作台（左预览右编辑、多套命名主题），只是换界面，不用迁移数据；C 的场景规则作为主题包扩展，等有明确诉求再加。设置页分板块后，各板块拆成独立组件，后续再加板块只是往 <code>NAV</code> 里加一项。</p>
+        <ol>
+          <li><b>第一期</b>：方案 A——日志主题独立 + 6 个预设（含跟随站点）+ 14 个日志颜色自定义 + 实时预览；设置页改为分板块切换（先按推荐的布局 1 左侧标签，或你选的布局 2 / 3）。</li>
+          <li><b>顺手加</b>：日志工具栏放一个主题快切入口（可选），高频用户不用进设置页。</li>
+          <li><b>第二期（可选）</b>：按 B 升级为独立「日志配色」工作台，支持另存多套自定义主题、导出 / 导入。</li>
+          <li><b>第三期（可选）</b>：按 C 增加 1–2 个场景包（如「异常聚焦」「SQL 分析」），先验证需求。</li>
+        </ol>
+      </div>
+      <div class="reco-side">
+        <h3>如果没意见，就按这个默认走</h3>
+        <ul>
+          <li>站点 / 日志主题关系：<b>完全独立</b>，默认跟随站点</li>
+          <li>首期范围：<b>方案 A</b>（预设 + 自定义颜色 + 实时预览 + 分板块设置页）</li>
+          <li>设置页布局：<b>布局 1 左侧标签</b>（也可换 2 / 3）</li>
+          <li>板块拆分：<b>站点外观 / 日志主题 / 字体排版 / 阅读行为 / 配置迁移</b></li>
+          <li>自定义能力：<b>14 个日志 token</b> 逐项可调，保留一套自定义</li>
+          <li>浅色日志主题：<b>提供</b>（浅色纸面）</li>
+          <li>旧配置兼容：缺字段默认 <code>auto</code></li>
+        </ul>
+      </div>
+    </div>
+
+    <div class="q-list">
+      <h3>需要你拍板的 6 个点</h3>
+      <div class="q-item"><span class="q-num">1</span><div><b>日志主题是否允许与站点主题完全独立？</b>例如站点「明亮」+ 日志「深色控制台」。<em>原型按“允许”设计；如果要求跟随，可以去掉独立选项。</em></div></div>
+      <div class="q-item"><span class="q-num">2</span><div><b>设置页用哪种分板块布局？</b>布局 1 左侧竖向标签（推荐，板块可扩展）/ 布局 2 顶部 4 个 Tab + 外观内分段「站点主题 / 日志主题」/ 布局 3 顶部 5 个 Tab，日志主题直接作为顶级 Tab。板块拆分（站点外观 / 日志主题 / 字体 / 行为 / 配置）是否符合你的预期？</div></div>
+      <div class="q-item"><span class="q-num">3</span><div><b>切换入口放哪？</b>只放设置页，还是日志工具栏也放一个快捷切换？</div></div>
+      <div class="q-item"><span class="q-num">4</span><div><b>自定义日志主题只保留一套够不够？</b>还是要像方案 B 那样支持另存多套、导出 / 导入 / 团队共享？</div></div>
+      <div class="q-item"><span class="q-num">5</span><div><b>浅色日志主题是否接受？</b>目前日志区在「明亮」站点下也强制深色，浅色纸面会打破这个惯例。</div></div>
+      <div class="q-item"><span class="q-num">6</span><div><b>预设数量与命名是否 OK？</b>跟随站点 / 深色控制台 / 浅色纸面 / 森林护眼 / 高对比 / 琥珀复古，可增删。</div></div>
+    </div>
+  </section>
+
+</div>
+
+<script>
+(function () {
+  'use strict';
+  var $ = function (sel, root) { return (root || document).querySelector(sel); };
+  var $$ = function (sel, root) { return Array.prototype.slice.call((root || document).querySelectorAll(sel)); };
+  var clone = function (o) { return JSON.parse(JSON.stringify(o)); };
+
+  /* ── 方案切换（支持 #a / #b / #c / #cmp 直达） ── */
+  var tabs = $$('.plan-tabs button');
+  var TAB_KEYS = ['a', 'b', 'c', 'cmp'];
+  function showTab(key, scroll) {
+    if (TAB_KEYS.indexOf(key) < 0) key = 'a';
+    document.body.dataset.tab = key;
+    tabs.forEach(function (b) { b.classList.toggle('on', b.dataset.tab === key); });
+    if (scroll) window.scrollTo({ top: 0, behavior: 'smooth' });
+  }
+  tabs.forEach(function (btn) {
+    btn.addEventListener('click', function () {
+      showTab(btn.dataset.tab, true);
+      try { history.replaceState(null, '', '#' + btn.dataset.tab); } catch (e) {}
+    });
+  });
+  showTab((location.hash || '').replace('#', ''), false);
+
+  /* ═══════════════════════════════════════════════════════════
+     颜色工具 & 色板定义
+     ═══════════════════════════════════════════════════════════ */
+  function hexToRgb(h) {
+    h = String(h || '').replace('#', '');
+    if (h.length === 3) h = h.split('').map(function (x) { return x + x; }).join('');
+    return [parseInt(h.slice(0, 2), 16), parseInt(h.slice(2, 4), 16), parseInt(h.slice(4, 6), 16)];
+  }
+  function rgbToHex(r, g, b) {
+    return '#' + [r, g, b].map(function (x) {
+      var v = Math.max(0, Math.min(255, Math.round(x))).toString(16);
+      return v.length < 2 ? '0' + v : v;
+    }).join('');
+  }
+  function mixHex(a, b, p) {
+    var A = hexToRgb(a), B = hexToRgb(b);
+    return rgbToHex(A[0] + (B[0] - A[0]) * p, A[1] + (B[1] - A[1]) * p, A[2] + (B[2] - A[2]) * p);
+  }
+  function withAlpha(hex, a) {
+    var c = hexToRgb(hex);
+    return 'rgba(' + c[0] + ',' + c[1] + ',' + c[2] + ',' + a + ')';
+  }
+  function bgMix(hex, a) { return 'color-mix(in srgb, ' + hex + ' ' + a + '%, transparent)'; }
+
+  /* 站点主题预设（与仓库 THEMES 一致） */
+  var SITE = {
+    dark: { name: '暗黑', colors: { bg: '#0d1117', s1: '#161b22', s2: '#21262d', bd: '#30363d', bd2: '#484f58', t1: '#e6edf3', t2: '#8b949e', t3: '#6e7681', ac: '#58a6ff', ac2: '#388bfd', info: '#3fb950', warn: '#d29922', err: '#f85149', dbg: '#79c0ff', trc: '#d2a8ff' } },
+    light: { name: '明亮', colors: { bg: '#f6f8fa', s1: '#ffffff', s2: '#eef1f4', bd: '#d0d7de', bd2: '#afb8c1', t1: '#1f2328', t2: '#656d76', t3: '#8b949e', ac: '#0969da', ac2: '#0550ae', info: '#1a7f37', warn: '#9a6700', err: '#cf222e', dbg: '#0550ae', trc: '#8250df' } },
+    warm: { name: '暖色', colors: { bg: '#1a1612', s1: '#221c17', s2: '#2c241d', bd: '#3f342a', bd2: '#564738', t1: '#f0e6dc', t2: '#a89888', t3: '#7d6f60', ac: '#d4a06a', ac2: '#c4894a', info: '#8fbc8f', warn: '#d4b06a', err: '#d4847a', dbg: '#9ab0c4', trc: '#c4a8d4' } }
+  };
+  /* 站点自定义颜色项（与 settingsOptions.colorLabels 一致） */
+  var SITE_TOKENS = [
+    ['bg', '页面背景'], ['s1', '侧边栏'], ['s2', '卡片 / 工具栏'], ['bd', '边框'], ['bd2', '强调边框'],
+    ['t1', '主文字'], ['t2', '次要文字'], ['t3', '辅助文字'], ['ac', '强调色'], ['ac2', '强调渐变'],
+    ['info', 'INFO'], ['warn', 'WARN'], ['err', 'ERROR'], ['dbg', 'DEBUG'], ['trc', 'TRACE']
+  ];
+  /* 日志自定义颜色项（新增） */
+  var LOG_TOKENS = [
+    ['bg', '日志背景'], ['fg', '正文'], ['muted', '时间戳 / 堆栈'], ['num', '行号'],
+    ['info', 'INFO'], ['warn', 'WARN'], ['err', 'ERROR'], ['dbg', 'DEBUG'], ['trc', 'TRACE'],
+    ['sqlTag', 'SQL 标签'], ['sqlKw', 'SQL 关键字'], ['sqlStr', 'SQL 字符串'], ['res', '结果 / 状态'], ['hl', '搜索命中']
+  ];
+
+  /* 日志色板（token 语义与仓库 global.css 的 --log-* 对齐） */
+  var P = {
+    console: { bg: '#111418', fg: '#c8cdd5', muted: '#6b7280', num: '#555b66', info: '#3fb950', warn: '#d29922', err: '#f85149', dbg: '#79c0ff', trc: '#d2a8ff', sqlTag: '#6aadb3', sqlKw: '#7a9fc2', sqlStr: '#a89070', res: '#7a9e80', hl: '#f0c000', alpha: 12 },
+    warm:    { bg: '#17130f', fg: '#d8cfc4', muted: '#7a6e62', num: '#5c5248', info: '#8fbc8f', warn: '#d4b06a', err: '#d4847a', dbg: '#9ab0c4', trc: '#c4a8d4', sqlTag: '#b89a6e', sqlKw: '#c4a882', sqlStr: '#b8956c', res: '#9aaf8a', hl: '#e0b85a', alpha: 12 },
+    paper:   { bg: '#fbfaf6', fg: '#2c313a', muted: '#8b919b', num: '#b3b8c0', info: '#15803d', warn: '#b45309', err: '#dc2626', dbg: '#1d4ed8', trc: '#7c3aed', sqlTag: '#0f766e', sqlKw: '#1d4ed8', sqlStr: '#b45309', res: '#15803d', hl: '#f59e0b', alpha: 10 },
+    forest:  { bg: '#0d1913', fg: '#c9d9cb', muted: '#6f8a78', num: '#4e6556', info: '#63c98f', warn: '#e2b45c', err: '#f07a70', dbg: '#7cc7d6', trc: '#c49be0', sqlTag: '#62b894', sqlKw: '#8fd0b0', sqlStr: '#d6b877', res: '#9bcf8d', hl: '#e8c34a', alpha: 11 },
+    contrast:{ bg: '#000000', fg: '#f2f5f9', muted: '#a9b2bf', num: '#8b94a3', info: '#4ade80', warn: '#fbbf24', err: '#ff6b6b', dbg: '#60a5fa', trc: '#c084fc', sqlTag: '#5eead4', sqlKw: '#93c5fd', sqlStr: '#fcd34d', res: '#86efac', hl: '#fde047', alpha: 15 },
+    amber:   { bg: '#1b1409', fg: '#e9d9b8', muted: '#9d8a62', num: '#7b6a48', info: '#b9c97a', warn: '#e0b055', err: '#e07a5f', dbg: '#9fb8c9', trc: '#c9a8d8', sqlTag: '#c9a36a', sqlKw: '#e3c07f', sqlStr: '#d9a066', res: '#a9c08a', hl: '#f2c14e', alpha: 12 },
+    sql:     { bg: '#0d1219', fg: '#b8c2d0', muted: '#5e6b7c', num: '#485466', info: '#5b9bd5', warn: '#d8a657', err: '#e06c75', dbg: '#7aa2f7', trc: '#bb9af7', sqlTag: '#7dcfff', sqlKw: '#7aa2f7', sqlStr: '#e0af68', res: '#73daca', hl: '#f2c14e', alpha: 12 },
+    focus:   { bg: '#111214', fg: '#c6c8ce', muted: '#6b6e76', num: '#55585f', info: '#6b7280', warn: '#f0a030', err: '#ff5d55', dbg: '#6b7280', trc: '#6b7280', sqlTag: '#8a8f98', sqlKw: '#9aa0aa', sqlStr: '#b8a888', res: '#9aa0aa', hl: '#ffb84d', alpha: 12 },
+    minimal: { bg: '#14161a', fg: '#cfd3da', muted: '#7b818c', num: '#565c66', info: '#7f9a86', warn: '#b39a6a', err: '#c97a72', dbg: '#7e93ab', trc: '#9d8bb5', sqlTag: '#8a9aa3', sqlKw: '#9aa9b8', sqlStr: '#a8957d', res: '#8fa48f', hl: '#c9b26a', alpha: 10 },
+    night:   { bg: '#0a0f1a', fg: '#bcc8dc', muted: '#5a6883', num: '#44516a', info: '#5cc4a6', warn: '#d4ac6a', err: '#e8797a', dbg: '#6b9fd4', trc: '#9d8bd0', sqlTag: '#66aec6', sqlKw: '#79a4d6', sqlStr: '#c2a274', res: '#78bfa0', hl: '#d9b56a', alpha: 7 }
+  };
+
+  var PRESET_NAMES = { console: '深色控制台', paper: '浅色纸面', forest: '森林护眼', contrast: '高对比', amber: '琥珀复古' };
+
+  /* 日志色板 → CSS 变量（日志区与缩略图共用） */
+  function applyPalette(el, p, alpha) {
+    var a = (alpha == null) ? (p.alpha == null ? 12 : p.alpha) : alpha;
+    var s = el.style;
+    s.setProperty('--lbg', p.bg);
+    s.setProperty('--lfg', p.fg);
+    s.setProperty('--lmuted', p.muted);
+    s.setProperty('--lnum', p.num);
+    s.setProperty('--linfo', p.info);
+    s.setProperty('--lwarn', p.warn);
+    s.setProperty('--lerr', p.err);
+    s.setProperty('--ldbg', p.dbg);
+    s.setProperty('--ltrc', p.trc);
+    s.setProperty('--lsqltag', p.sqlTag);
+    s.setProperty('--lsqlkw', p.sqlKw);
+    s.setProperty('--lsqlstr', p.sqlStr);
+    s.setProperty('--lres', p.res);
+    s.setProperty('--lhl', p.hl || '#f0c000');
+    s.setProperty('--linfo-bg', bgMix(p.info, a));
+    s.setProperty('--lwarn-bg', bgMix(p.warn, a));
+    s.setProperty('--lerr-bg', bgMix(p.err, a));
+    s.setProperty('--ldbg-bg', bgMix(p.dbg, a));
+    s.setProperty('--ltrc-bg', bgMix(p.trc, a));
+    s.setProperty('--lhover', 'color-mix(in srgb, ' + p.fg + ' 7%, transparent)');
+  }
+
+  /* 站点 15 色 → mock 根节点内联 CSS 变量（含派生效果变量，对应 useSettings.apply） */
+  function applySite(el, c, themeKey) {
+    var dark = themeKey !== 'light';
+    var s = el.style;
+    ['bg', 's1', 's2', 'bd', 'bd2', 't1', 't2', 't3', 'ac', 'ac2', 'info', 'warn', 'err', 'dbg', 'trc'].forEach(function (k) {
+      s.setProperty('--' + k, c[k]);
+    });
+    ['info', 'warn', 'err', 'dbg', 'trc'].forEach(function (k) {
+      s.setProperty('--' + k + '-bg', withAlpha(c[k], 0.12));
+      s.setProperty('--' + k + '-bd', withAlpha(c[k], 0.28));
+    });
+    s.setProperty('--ok', c.info);
+    s.setProperty('--grad-accent', 'linear-gradient(135deg, ' + c.ac + ', ' + c.ac2 + ')');
+    s.setProperty('--grad-surface', dark
+      ? 'linear-gradient(160deg, ' + withAlpha('#ffffff', 0.05) + ' 0%, ' + withAlpha(c.ac, 0.03) + ' 100%)'
+      : 'linear-gradient(160deg, ' + withAlpha('#ffffff', 0.92) + ' 0%, ' + withAlpha(c.ac, 0.035) + ' 100%)');
+    s.setProperty('--grad-glow', 'radial-gradient(1100px 420px at 12% -12%, ' + withAlpha(c.ac, dark ? 0.16 : 0.12) + ', transparent 70%)');
+    s.setProperty('--surf-hover', withAlpha(c.ac, 0.07));
+    s.setProperty('--surf-active', withAlpha(c.ac, 0.13));
+    s.setProperty('--ring', withAlpha(c.ac, dark ? 0.32 : 0.24));
+    s.setProperty('--hi', dark ? (themeKey === 'warm' ? 'rgba(255,228,190,.09)' : 'rgba(255,255,255,.075)') : 'rgba(255,255,255,.92)');
+    s.setProperty('--sh-1', dark
+      ? '0 1px 2px rgba(0,0,0,.4), 0 4px 14px rgba(0,0,0,.22)'
+      : '0 1px 2px rgba(31,35,40,.06), 0 3px 10px rgba(31,35,40,.05)');
+    s.setProperty('--sh-2', dark
+      ? '0 8px 24px rgba(0,0,0,.34), 0 20px 44px rgba(0,0,0,.2)'
+      : '0 6px 18px rgba(31,35,40,.1), 0 16px 36px rgba(31,35,40,.07)');
+    el.classList.toggle('dark', dark);
+  }
+
+  /* ═══════════════════════════════════════════════════════════
+     示例日志（覆盖仓库解析器的全部着色 token）
+     ═══════════════════════════════════════════════════════════ */
+  var LINES = [
+    { lvl: 'I', ts: '2026-12-25 13:18:02.114', thr: 'http-nio-8080-exec-3', body: '订单创建成功 orderId=<span class="val">202612250001</span> amount=<span class="val">1280.00</span>' },
+    { lvl: 'I', sql: 1, ts: '2026-12-25 13:18:02.287', thr: 'http-nio-8080-exec-7', body: '<span class="sql-tag">==&gt;</span>  <span class="sql">Preparing:</span> <span class="sql-kw">SELECT</span> id, order_no, status <span class="sql-kw">FROM</span> t_order <span class="sql-kw">WHERE</span> id = <span class="sql-str">?</span>' },
+    { lvl: 'I', sql: 1, ts: '2026-12-25 13:18:02.288', thr: 'http-nio-8080-exec-7', body: '<span class="sql-tag">==&gt;</span>  <span class="sql">Parameters:</span> <span class="sql-str">202612250001</span>(String)' },
+    { lvl: 'I', sql: 1, ts: '2026-12-25 13:18:02.301', thr: 'http-nio-8080-exec-7', body: '<span class="sql-tag">&lt;==</span>  <span class="res">Total: 1</span>' },
+    { lvl: 'W', ts: '2026-12-25 13:18:03.020', thr: 'scheduling-1', body: '同步库存<mark class="hit">超时</mark> retry=<span class="val">2</span> cost=<span class="val">3012ms</span>' },
+    { lvl: 'E', ts: '2026-12-25 13:18:03.512', thr: 'http-nio-8080-exec-9', body: '支付回调验签失败 traceId=<span class="val">a91f3c</span>' },
+    { lvl: 'S', body: '<span class="exc">java.lang.IllegalArgumentException:</span> sign mismatch' },
+    { lvl: 'S', body: '    at com.loongair.pay.SignUtil.verify(SignUtil.java:88)' },
+    { lvl: 'S', body: '    at com.loongair.pay.PayCallback.handle(PayCallback.java:142)' },
+    { lvl: 'I', ts: '2026-12-25 13:18:04.001', thr: 'http-nio-8080-exec-2', body: '库存扣减成功 sku=<span class="val">LA2026</span> qty=<span class="val">2</span>' },
+    { lvl: 'D', ts: '2026-12-25 13:18:04.120', thr: 'http-nio-8080-exec-2', body: 'GET order:detail:202612250001 hit=<span class="val">true</span>' },
+    { lvl: 'T', ts: '2026-12-25 13:18:04.230', thr: 'http-nio-8080-exec-2', body: '<span class="meth">GET</span> /api/order/202612250001 <span class="res">200</span> <span class="val">18ms</span>' },
+    { lvl: 'W', ts: '2026-12-25 13:18:04.512', thr: 'http-nio-8080-exec-5', body: '下游接口响应慢 <span class="res">404</span> cost=<span class="val">1820ms</span> url=<span class="val">/pay/callback</span>' }
+  ];
+  var LVL_LABEL = { I: 'INFO', W: 'WARN', E: 'ERROR', D: 'DEBUG', T: 'TRACE' };
+
+  function buildLogHtml() {
+    return LINES.map(function (r, i) {
+      var no = '<span class="no">' + (i + 1) + '</span>';
+      if (r.lvl === 'S') {
+        return '<div class="ln ln-S row-stk">' + no + '<span class="tx"><span class="stk">' + r.body + '</span></span></div>';
+      }
+      return '<div class="ln ln-' + r.lvl + (r.sql ? ' row-sql' : '') + '">' + no +
+        '<span class="tx"><span class="ts">' + r.ts + '</span> <span class="kw">' + LVL_LABEL[r.lvl] + '</span> ' +
+        '<span class="thr">[' + r.thr + ']</span> ' + r.body + '</span></div>';
+    }).join('');
+  }
+
+  function thumbHtml(p, mode) {
+    var row = function (key, label, text) {
+      return '<span class="trow" style="border-left-color:' + p[key] + ';background:' + bgMix(p[key], p.alpha) + '">' +
+        '<span class="tkw" style="color:' + p[key] + '">' + label + '</span>' + text + '</span>';
+    };
+    return '<span class="thumb ' + (mode || '') + '" style="background:' + p.bg + ';color:' + p.fg + '">' +
+      row('info', 'INFO', '订单创建') + row('warn', 'WARN', '库存超时') + row('err', 'ERROR', '验签失败') + '</span>';
+  }
+
+  ['logA', 'logB', 'logC', 'logPreview'].forEach(function (id) {
+    var el = document.getElementById(id);
+    if (el) el.innerHTML = buildLogHtml();
+  });
+
+  /* ═══════════════════════════════════════════════════════════
+     方案 A：分板块设置页 + 日志主题（预设 + 自定义颜色）
+     ═══════════════════════════════════════════════════════════ */
+  var mockSettings = document.getElementById('mockSettings');
+  var logPreview = document.getElementById('logPreview');
+  var toastEl = document.getElementById('mockToast');
+  var setPageEl = document.getElementById('setPage');
+  var setNav = document.getElementById('setNav');
+  var setContent = document.getElementById('setContent');
+  var panelSite = document.getElementById('panelSite');
+  var panelLog = document.getElementById('panelLog');
+  var panelAppearance = document.getElementById('panelAppearance');
+  var panelTypography = document.getElementById('panelTypography');
+  var panelBehavior = document.getElementById('panelBehavior');
+  var panelConfig = document.getElementById('panelConfig');
+  var toastTimer = null;
+
+  /* 分区图标（与 Element Plus 图标语义对应） */
+  var ICONS = {
+    palette: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3a9 9 0 1 0 0 18c1.4 0 2.2-.9 2.2-2 0-1.5 1-2.2 2.3-2.2H18a3 3 0 0 0 3-3c0-5.4-4-10.8-9-10.8z"/><circle cx="7.8" cy="11.5" r="1.1" fill="currentColor" stroke="none"/><circle cx="10.8" cy="7.6" r="1.1" fill="currentColor" stroke="none"/><circle cx="15.4" cy="8.4" r="1.1" fill="currentColor" stroke="none"/></svg>',
+    terminal: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="3.5" y="5" width="17" height="14" rx="2.5"/><path d="M7.5 10l2.4 2-2.4 2M12.6 14h4"/></svg>',
+    pen: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20l1.2-4.2L16.4 4.6a1.8 1.8 0 0 1 2.6 0l.4.4a1.8 1.8 0 0 1 0 2.6L8.2 18.8 4 20z"/><path d="M14.6 6.4l3 3"/></svg>',
+    sliders: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="M4 7h9M17 7h3M4 12h3M11 12h9M4 17h11M19 17h1"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="12" r="2"/><circle cx="17" cy="17" r="2"/></svg>',
+    folder: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7.5A2.5 2.5 0 0 1 5.5 5h3.6l2 2h7.4A2.5 2.5 0 0 1 21 9.5v7A2.5 2.5 0 0 1 18.5 19h-13A2.5 2.5 0 0 1 3 16.5v-9z"/></svg>'
+  };
+
+  /* 板块定义：label/desc 用于左侧竖向标签，tab 用于顶部横向 Tab */
+  var NAV = {
+    appearance: { tab: '外观', label: '外观', desc: '站点主题与日志主题', icon: 'palette' },
+    site: { tab: '外观', label: '站点外观', desc: '站点主题 + 15 个界面颜色', icon: 'palette' },
+    log: { tab: '日志主题', label: '日志主题', badge: '新', desc: '6 个预设 + 14 个日志颜色', icon: 'terminal' },
+    typography: { tab: '字体', label: '字体排版', desc: '字体、字号与行高', icon: 'pen' },
+    behavior: { tab: '行为', label: '阅读行为', desc: '滚动、换行与拉取上限', icon: 'sliders' },
+    config: { tab: '配置', label: '配置迁移', desc: '导出备份或导入恢复', icon: 'folder' }
+  };
+  /* 三种布局的板块顺序：1 左侧标签（5 项）/ 2 顶部 Tab（4 项，外观内分段）/ 3 顶部 Tab（5 项） */
+  var LAYOUT_TABS = {
+    '1': ['site', 'log', 'typography', 'behavior', 'config'],
+    '2': ['appearance', 'typography', 'behavior', 'config'],
+    '3': ['site', 'log', 'typography', 'behavior', 'config']
+  };
+  var layoutState = { layout: '1', active: 'site', sub: 'site' };
+
+  var LOG_PRESETS = [
+    { key: 'auto', name: '跟随站点', desc: '随站点联动' },
+    { key: 'console', name: '深色控制台', desc: '默认配色' },
+    { key: 'paper', name: '浅色纸面', desc: '截图打印' },
+    { key: 'forest', name: '森林护眼', desc: '暗绿护眼' },
+    { key: 'contrast', name: '高对比', desc: '纯黑强对比' },
+    { key: 'amber', name: '琥珀复古', desc: '暖棕复古' }
+  ];
+  var LOG_FONTS = ["Consolas,'Courier New','Microsoft YaHei',monospace", 'Consolas,monospace', 'monospace'];
+  var NUM_LIMITS = {
+    foldMaxLines: [1, 50000], tailMB: [1, 99999], ctxInitial: [0, 50], ctxLazy: [1, 20], ctxMax: [10, 500]
+  };
+
+  var DEFAULTS = {
+    site: { theme: 'dark', colors: clone(SITE.dark.colors) },
+    log: { theme: 'auto', tokens: null, baseName: '' },
+    fonts: { ui: 0, log: 0 },
+    sizes: { base: '14px', log: '13px', lh: '1.65' },
+    behavior: { autoScroll: true, wordWrap: true, showSqlQuickFilter: true, foldOverLimit: true, foldMaxLines: 5, tailMB: 10, ctxInitial: 10, ctxLazy: 5, ctxMax: 50 }
+  };
+
+  var S = clone(DEFAULTS);
+  var saved = clone(DEFAULTS);
+  var dirty = false;
+
+  function assignState(src) {
+    S.site = clone(src.site);
+    S.log = clone(src.log);
+    S.fonts = clone(src.fonts);
+    S.sizes = clone(src.sizes);
+    S.behavior = clone(src.behavior);
+  }
+
+  function showToast(msg) {
+    if (!toastEl) return;
+    toastEl.textContent = msg;
+    toastEl.classList.add('show');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(function () { toastEl.classList.remove('show'); }, 2200);
+  }
+
+  /* 日志主题解析：auto → 随站点；预设 → LOG_THEMES；custom → logColors */
+  function logPalette() {
+    if (S.log.theme === 'auto') return S.site.theme === 'warm' ? P.warm : P.console;
+    if (S.log.theme === 'custom') return S.log.tokens || P.console;
+    return P[S.log.theme] || P.console;
+  }
+  function logShortName() {
+    if (S.log.theme === 'auto') return '跟随站点';
+    if (S.log.theme === 'custom') return '自定义';
+    return PRESET_NAMES[S.log.theme] || '自定义';
+  }
+  function logLabel() {
+    if (S.log.theme === 'auto') return '跟随站点 · ' + (S.site.theme === 'warm' ? '暖色控制台' : '深色控制台');
+    if (S.log.theme === 'custom') return '自定义（基于' + (S.log.baseName || '预设') + '）';
+    return PRESET_NAMES[S.log.theme] || '自定义';
+  }
+  function siteLabel() {
+    return S.site.theme === 'custom' ? '自定义' : (SITE[S.site.theme] || SITE.dark).name;
+  }
+  function markDirty() { dirty = true; }
+
+  /* ── 构建方案 A 的 DOM 片段 ── */
+  $('#siteThemeGrid', mockSettings).innerHTML = Object.keys(SITE).map(function (k) {
+    var t = SITE[k];
+    var sw = [t.colors.ac, t.colors.info, t.colors.warn, t.colors.err];
+    return '<button type="button" class="theme-card" data-site="' + k + '">' +
+      '<span class="theme-name">' + t.name + '</span>' +
+      '<span class="theme-swatches">' + sw.map(function (c) { return '<i style="background:' + c + '"></i>'; }).join('') + '</span>' +
+      '<span class="theme-meta">点击选用</span></button>';
+  }).join('');
+
+  $('#siteColorGrid', mockSettings).innerHTML = SITE_TOKENS.map(function (tk) {
+    return '<div class="color-row">' +
+      '<input type="color" data-sc="' + tk[0] + '" aria-label="' + tk[1] + '">' +
+      '<span class="color-name">' + tk[1] + '</span>' +
+      '<code class="color-value" data-scv="' + tk[0] + '"></code></div>';
+  }).join('');
+
+  $('#logThemeGrid', mockSettings).innerHTML = LOG_PRESETS.map(function (t) {
+    var p = t.key === 'auto' ? P.console : P[t.key];
+    return '<button type="button" class="lt-card" data-lt="' + t.key + '">' +
+      '<span class="lt-thumb">' + thumbHtml(p) + '</span>' +
+      '<span class="lt-meta"><b>' + t.name + '</b><small data-desc="' + t.desc + '">' + t.desc + '</small></span></button>';
+  }).join('');
+  $$('#logThemeGrid .thumb', mockSettings).forEach(function (el, i) {
+    var t = LOG_PRESETS[i];
+    applyPalette(el, t.key === 'auto' ? P.console : P[t.key]);
+  });
+
+  $('#logColorGrid', mockSettings).innerHTML = LOG_TOKENS.map(function (tk) {
+    return '<div class="color-row">' +
+      '<input type="color" data-lc="' + tk[0] + '" aria-label="' + tk[1] + '">' +
+      '<span class="color-name">' + tk[1] + '</span>' +
+      '<code class="color-value" data-lcv="' + tk[0] + '"></code></div>';
+  }).join('');
+
+  /* ── 渲染 ── */
+  function renderSite() {
+    var c = S.site.colors;
+    applySite(mockSettings, c, S.site.theme === 'custom' ? 'custom' : S.site.theme);
+
+    $$('#siteThemeGrid .theme-card', mockSettings).forEach(function (b) {
+      var on = b.dataset.site === S.site.theme;
+      b.classList.toggle('on', on);
+      var meta = $('.theme-meta', b);
+      if (meta) meta.textContent = on ? '当前选择' : '点击选用';
+    });
+    $$('.mock-bar [data-site]', mockSettings).forEach(function (b) {
+      b.classList.toggle('on', b.dataset.site === S.site.theme);
+    });
+    SITE_TOKENS.forEach(function (tk) {
+      var k = tk[0];
+      var inp = $('#siteColorGrid [data-sc="' + k + '"]', mockSettings);
+      if (inp && inp.value.toLowerCase() !== String(c[k]).toLowerCase()) inp.value = c[k];
+      var code = $('#siteColorGrid [data-scv="' + k + '"]', mockSettings);
+      if (code) code.textContent = c[k];
+    });
+    var heroTheme = $('#heroThemeChip', mockSettings);
+    if (heroTheme) heroTheme.textContent = siteLabel() + '主题';
+  }
+
+  function renderLog() {
+    var p = logPalette();
+    applyPalette(logPreview, p);
+
+    /* 自定义时高亮「基于的预设」：虚线描边 + 副标题说明 */
+    var baseKey = '';
+    if (S.log.theme === 'custom' && S.log.baseName) {
+      Object.keys(PRESET_NAMES).forEach(function (k) { if (PRESET_NAMES[k] === S.log.baseName) baseKey = k; });
+    }
+    $$('#logThemeGrid .lt-card', mockSettings).forEach(function (b) {
+      var on = b.dataset.lt === S.log.theme;
+      var base = !!baseKey && b.dataset.lt === baseKey;
+      b.classList.toggle('on', on || base);
+      b.classList.toggle('base', base);
+      var small = $('.lt-meta small', b);
+      if (small) small.textContent = base ? '基于此预设自定义' : (small.dataset.desc || small.textContent);
+    });
+    /* 「跟随站点」卡片缩略图随站点联动（展示 auto 实际解析出的色板） */
+    var autoP = S.site.theme === 'warm' ? P.warm : P.console;
+    var autoThumb = $('#logThemeGrid [data-lt="auto"] .thumb', mockSettings);
+    if (autoThumb) {
+      autoThumb.outerHTML = thumbHtml(autoP);
+      applyPalette($('#logThemeGrid [data-lt="auto"] .thumb', mockSettings), autoP);
+    }
+    var chip = $('#previewChip', mockSettings);
+    if (chip) chip.textContent = logLabel();
+
+    var hint = $('#logGroupHint', mockSettings);
+    if (hint) {
+      hint.textContent = S.log.theme === 'custom'
+        ? '当前：' + logLabel() + ' · 点预设可重新套用'
+        : '当前：' + logLabel();
+    }
+    LOG_TOKENS.forEach(function (tk) {
+      var k = tk[0];
+      var v = p[k] || '#000000';
+      var inp = $('#logColorGrid [data-lc="' + k + '"]', mockSettings);
+      if (inp && inp.value.toLowerCase() !== String(v).toLowerCase()) inp.value = v;
+      var code = $('#logColorGrid [data-lcv="' + k + '"]', mockSettings);
+      if (code) code.textContent = v;
+    });
+    var heroLog = $('#heroLogChip', mockSettings);
+    if (heroLog) heroLog.textContent = '日志 · ' + logShortName();
+  }
+
+  function renderTypography() {
+    $$('select[data-font]', mockSettings).forEach(function (sel) {
+      var v = String(S.fonts[sel.dataset.font]);
+      if (sel.value !== v) sel.value = v;
+    });
+    $$('[data-size]', mockSettings).forEach(function (grp) {
+      var key = grp.dataset.size;
+      $$('button', grp).forEach(function (b) { b.classList.toggle('on', b.dataset.val === S.sizes[key]); });
+    });
+    logPreview.style.fontFamily = LOG_FONTS[S.fonts.log] || LOG_FONTS[0];
+    logPreview.style.fontSize = S.sizes.log;
+    logPreview.style.lineHeight = S.sizes.lh;
+  }
+
+  function renderBehavior() {
+    $$('[data-sw]', mockSettings).forEach(function (b) {
+      var on = !!S.behavior[b.dataset.sw];
+      b.classList.toggle('on', on);
+      b.setAttribute('aria-checked', on ? 'true' : 'false');
+    });
+    $$('[data-num]', mockSettings).forEach(function (inp) {
+      var v = String(S.behavior[inp.dataset.num]);
+      if (inp.value !== v) inp.value = v;
+    });
+    var foldRow = $('[data-fold-row]', mockSettings);
+    if (foldRow) foldRow.style.display = S.behavior.foldOverLimit ? '' : 'none';
+  }
+
+  function renderChrome() {
+    var sync = $('#heroSyncChip', mockSettings);
+    var txt = $('#heroSyncText', mockSettings);
+    if (sync) { sync.classList.toggle('warn', dirty); sync.classList.toggle('ok', !dirty); }
+    if (txt) txt.textContent = dirty ? '有未保存的更改' : '设置已同步';
+    var note = $('#barNote', mockSettings);
+    if (note) note.textContent = dirty ? '草稿尚未写入，离开本页不会保存' : '当前设置已与本地存储同步';
+    var btnSave = $('#btnSave', mockSettings);
+    var btnDiscard = $('#btnDiscard', mockSettings);
+    if (btnSave) btnSave.disabled = !dirty;
+    if (btnDiscard) btnDiscard.disabled = !dirty;
+  }
+
+  function renderA() {
+    renderSite();
+    renderLog();
+    renderTypography();
+    renderBehavior();
+    renderChrome();
+  }
+
+  /* ── 分板块布局：左侧竖向标签 / 顶部横向 Tab / 二级分段 ── */
+  function renderPanels() {
+    var L = layoutState.layout;
+    var active = layoutState.active;
+    var isL2 = L === '2';
+
+    panelAppearance.hidden = !(isL2 && active === 'appearance');
+    if (isL2 && active === 'appearance') {
+      panelSite.hidden = layoutState.sub !== 'site';
+      panelLog.hidden = layoutState.sub !== 'log';
+    } else {
+      panelSite.hidden = isL2 ? true : active !== 'site';
+      panelLog.hidden = isL2 ? true : active !== 'log';
+    }
+    panelTypography.hidden = active !== 'typography';
+    panelBehavior.hidden = active !== 'behavior';
+    panelConfig.hidden = active !== 'config';
+
+    $$('[data-nav]', setNav).forEach(function (b) { b.classList.toggle('on', b.dataset.nav === active); });
+    $$('.seg button', mockSettings).forEach(function (b) { b.classList.toggle('on', b.dataset.sub === layoutState.sub); });
+    setPageEl.scrollTop = 0;
+  }
+
+  function applyLayout() {
+    var L = layoutState.layout;
+    mockSettings.dataset.layout = L;
+    var keys = LAYOUT_TABS[L] || LAYOUT_TABS['1'];
+
+    if (L === '1') {
+      setNav.className = 'set-nav';
+      setNav.innerHTML = '<p class="nav-caption">设置分区</p>' + keys.map(function (k) {
+        var n = NAV[k];
+        return '<button type="button" class="nav-item" data-nav="' + k + '">' +
+          '<span class="nav-ico">' + ICONS[n.icon] + '</span>' +
+          '<span class="nav-text"><strong>' + n.label + '</strong><small>' + n.desc + '</small></span></button>';
+      }).join('');
+    } else {
+      setNav.className = 'set-nav nav-tabs';
+      setNav.innerHTML = '<div class="tab-bar" role="tablist">' + keys.map(function (k) {
+        var n = NAV[k];
+        return '<button type="button" class="tab-btn" data-nav="' + k + '">' + ICONS[n.icon] +
+          '<span>' + n.tab + '</span>' + (n.badge ? '<span class="tab-new">' + n.badge + '</span>' : '') + '</button>';
+      }).join('') + '</div>';
+    }
+
+    /* 布局 2：把站点 / 日志面板移入外观容器；其余布局移回内容区 */
+    if (L === '2') {
+      var body = document.getElementById('appearanceBody');
+      body.appendChild(panelSite);
+      body.appendChild(panelLog);
+    } else if (panelSite.parentNode !== setContent) {
+      setContent.insertBefore(panelSite, panelTypography);
+      setContent.insertBefore(panelLog, panelTypography);
+    }
+    renderPanels();
+  }
+
+  /* ── 方案 A 交互 ── */
+  function setSitePreset(key) {
+    if (!SITE[key]) return;
+    S.site.theme = key;
+    S.site.colors = clone(SITE[key].colors);
+    markDirty();
+    renderA();
+  }
+  function setLogPreset(key) {
+    if (key !== 'auto' && !P[key]) return;
+    S.log.theme = key;
+    S.log.tokens = key === 'auto' ? null : clone(P[key]);
+    S.log.baseName = '';
+    markDirty();
+    renderA();
+  }
+  function onSiteColor(key, val) {
+    S.site.colors[key] = val;
+    S.site.theme = 'custom';
+    markDirty();
+    renderA();
+  }
+  function onLogColor(key, val) {
+    if (S.log.theme !== 'custom') {
+      S.log.tokens = clone(logPalette());
+      S.log.baseName = logShortName();
+      S.log.theme = 'custom';
+    }
+    S.log.tokens[key] = val;
+    markDirty();
+    renderA();
+  }
+  function clampNum(key, raw) {
+    var lim = NUM_LIMITS[key] || [0, 1e9];
+    var v = Number(raw);
+    if (!isFinite(v)) v = lim[0];
+    return Math.min(lim[1], Math.max(lim[0], Math.round(v)));
+  }
+  function clampBehavior() {
+    Object.keys(NUM_LIMITS).forEach(function (k) { S.behavior[k] = clampNum(k, S.behavior[k]); });
+  }
+
+  mockSettings.addEventListener('click', function (e) {
+    var t = e.target;
+
+    /* 站点主题卡片 / 顶部演示切换 */
+    var siteBtn = t.closest('[data-site]');
+    if (siteBtn && mockSettings.contains(siteBtn)) { setSitePreset(siteBtn.dataset.site); return; }
+
+    /* 日志主题预设卡片 */
+    var lt = t.closest('[data-lt]');
+    if (lt) { setLogPreset(lt.dataset.lt); return; }
+
+    /* 左侧竖向标签 / 顶部横向 Tab */
+    var navBtn = t.closest('[data-nav]');
+    if (navBtn) { layoutState.active = navBtn.dataset.nav; renderPanels(); return; }
+
+    /* 布局 2 外观二级分段 */
+    var segBtn = t.closest('[data-sub]');
+    if (segBtn) { layoutState.sub = segBtn.dataset.sub; renderPanels(); return; }
+
+    /* 字号 / 行高单选 */
+    var rb = t.closest('[data-size] button');
+    if (rb) {
+      var grp = rb.closest('[data-size]');
+      S.sizes[grp.dataset.size] = rb.dataset.val;
+      markDirty();
+      renderTypography();
+      renderChrome();
+      return;
+    }
+
+    /* 行为开关 */
+    var sw = t.closest('[data-sw]');
+    if (sw) {
+      var key = sw.dataset.sw;
+      S.behavior[key] = !S.behavior[key];
+      markDirty();
+      renderBehavior();
+      renderChrome();
+      return;
+    }
+
+    /* 底部保存条 */
+    if (t.closest('#btnSave')) {
+      clampBehavior();
+      saved = clone({ site: S.site, log: S.log, fonts: S.fonts, sizes: S.sizes, behavior: S.behavior });
+      dirty = false;
+      renderA();
+      showToast('设置已保存，主题与参数已应用到全站');
+      return;
+    }
+    if (t.closest('#btnDiscard')) {
+      assignState(saved);
+      dirty = false;
+      renderA();
+      showToast('已放弃未保存的更改');
+      return;
+    }
+    if (t.closest('#btnReset')) {
+      assignState(DEFAULTS);
+      dirty = true;
+      renderA();
+      showToast('已恢复默认值，点击「保存设置」后生效');
+      return;
+    }
+
+    /* 配置区演示按钮 */
+    var demo = t.closest('[data-demo]');
+    if (demo) { showToast(demo.dataset.demo); }
+  });
+
+  mockSettings.addEventListener('input', function (e) {
+    var t = e.target;
+    if (t.matches('input[data-sc]')) { onSiteColor(t.dataset.sc, t.value); return; }
+    if (t.matches('input[data-lc]')) { onLogColor(t.dataset.lc, t.value); return; }
+    if (t.matches('input[data-num]')) {
+      var key = t.dataset.num;
+      var v = Number(t.value);
+      if (!isFinite(v)) return;
+      S.behavior[key] = v;
+      markDirty();
+      renderChrome();
+    }
+  });
+
+  mockSettings.addEventListener('change', function (e) {
+    var t = e.target;
+    if (t.matches('select[data-font]')) {
+      S.fonts[t.dataset.font] = Number(t.value);
+      markDirty();
+      renderTypography();
+      renderChrome();
+      return;
+    }
+    if (t.matches('input[data-num]')) {
+      var key = t.dataset.num;
+      S.behavior[key] = clampNum(key, t.value);
+      markDirty();
+      renderBehavior();
+      renderChrome();
+      return;
+    }
+    if (t.closest('.cfg-item')) {
+      var n = $$('.cfg-item input:checked', mockSettings).length;
+      var cnt = $('#cfgCount', mockSettings);
+      if (cnt) cnt.textContent = '已选 ' + n + ' 项';
+    }
+  });
+
+  /* 布局选择（页面级，不写入草稿） */
+  $$('.layout-pick button').forEach(function (b) {
+    b.addEventListener('click', function () {
+      var L = b.dataset.layout;
+      if (layoutState.layout === L) return;
+      var a = layoutState.active;
+      if (L === '2') {
+        if (a === 'site' || a === 'log') { layoutState.sub = a; layoutState.active = 'appearance'; }
+      } else if (a === 'appearance') {
+        layoutState.active = layoutState.sub;
+      }
+      layoutState.layout = L;
+      $$('.layout-pick button').forEach(function (x) { x.classList.toggle('on', x === b); });
+      applyLayout();
+    });
+  });
+
+  /* 初始化方案 A */
+  assignState(DEFAULTS);
+  saved = clone(DEFAULTS);
+  dirty = false;
+  renderA();
+  applyLayout();
+
+  /* ═══════════════════════════════════════════════════════════
+     方案 B：Token 编辑器
+     ═══════════════════════════════════════════════════════════ */
+  var B_PRESETS = ['console', 'paper', 'forest', 'contrast', 'amber'];
+  var TK_GROUPS = [
+    { title: '基础', items: [['bg', '日志背景'], ['fg', '正文'], ['muted', '时间戳 / 堆栈'], ['num', '行号']] },
+    { title: '级别', items: [['info', 'INFO'], ['warn', 'WARN'], ['err', 'ERROR'], ['dbg', 'DEBUG'], ['trc', 'TRACE']] },
+    { title: '语法', items: [['sqlTag', 'SQL 标签'], ['sqlKw', 'SQL 关键字'], ['sqlStr', '字符串 / 参数'], ['res', '结果 / 状态']] },
+    { title: '交互', items: [['hl', '搜索命中']] }
+  ];
+  var mockB = document.getElementById('mockB');
+  var logB = document.getElementById('logB');
+  var editorB = document.getElementById('tkEditorB');
+  var msgB = document.getElementById('tkMsgB');
+  var bState = { site: 'dark', base: 'console', tokens: Object.assign({}, P.console), alpha: P.console.alpha, dirty: false };
+
+  document.getElementById('tkPresetsB').innerHTML =
+    '<span class="tk-label">从预设开始</span>' +
+    B_PRESETS.map(function (k) { return '<button type="button" class="tk-chip" data-tk-preset="' + k + '">' + PRESET_NAMES[k] + '</button>'; }).join('');
+
+  editorB.innerHTML = TK_GROUPS.map(function (g) {
+    var rows = g.items.map(function (it) {
+      var k = it[0], label = it[1];
+      return '<label class="tk-row">' +
+        '<input type="color" data-tk="' + k + '" value="' + bState.tokens[k] + '" aria-label="' + label + '">' +
+        '<span class="tk-name">' + label + '</span>' +
+        '<code class="tk-val" data-tkval="' + k + '">' + bState.tokens[k] + '</code></label>';
+    }).join('');
+    if (g.title === '级别') {
+      rows += '<label class="tk-row tk-range">' +
+        '<input type="range" min="0" max="40" step="1" value="' + bState.alpha + '" data-tk-alpha aria-label="级别行底色浓度">' +
+        '<span class="tk-name">行底色浓度</span>' +
+        '<code class="tk-val" data-tkalpha>' + bState.alpha + '%</code></label>';
+    }
+    return '<div class="tk-group"><div class="tk-gtitle">' + g.title + '</div><div class="tk-grid">' + rows + '</div></div>';
+  }).join('');
+
+  function updateEditorB() {
+    $$('[data-tk]', editorB).forEach(function (inp) {
+      var k = inp.dataset.tk;
+      if (inp.value.toLowerCase() !== String(bState.tokens[k]).toLowerCase()) inp.value = bState.tokens[k];
+      var code = $('[data-tkval="' + k + '"]', editorB);
+      if (code) code.textContent = bState.tokens[k];
+    });
+    var alphaInp = $('[data-tk-alpha]', editorB);
+    if (alphaInp) alphaInp.value = bState.alpha;
+    var alphaCode = $('[data-tkalpha]', editorB);
+    if (alphaCode) alphaCode.textContent = bState.alpha + '%';
+    $$('[data-tk-preset]', mockB).forEach(function (b) {
+      b.classList.toggle('on', !bState.dirty && b.dataset.tkPreset === bState.base);
+    });
+    var chip = document.getElementById('tkChipB');
+    if (chip) chip.textContent = bState.dirty ? '自定义 · 已微调' : (PRESET_NAMES[bState.base] || '自定义');
+  }
+
+  function renderB() {
+    mockB.className = 'mock site-' + bState.site;
+    $$('[data-site]', mockB).forEach(function (b) { b.classList.toggle('on', b.dataset.site === bState.site); });
+    applyPalette(logB, bState.tokens, bState.alpha);
+    updateEditorB();
+  }
+
+  mockB.addEventListener('click', function (e) {
+    var siteBtn = e.target.closest('[data-site]');
+    if (siteBtn) { bState.site = siteBtn.dataset.site; renderB(); return; }
+    var preset = e.target.closest('[data-tk-preset]');
+    if (preset) {
+      var key = preset.dataset.tkPreset;
+      bState.base = key;
+      bState.tokens = Object.assign({}, P[key]);
+      bState.alpha = P[key].alpha;
+      bState.dirty = false;
+      msgB.classList.remove('show');
+      renderB();
+      return;
+    }
+    if (e.target.closest('#tkSaveB')) {
+      var name = (document.getElementById('tkNameB').value || '').trim() || '未命名主题';
+      msgB.textContent = '已保存为「' + name + '」（原型演示，不会真正写入）';
+      msgB.classList.add('show');
+    }
+  });
+
+  mockB.addEventListener('input', function (e) {
+    var t = e.target;
+    if (t.matches('[data-tk]')) {
+      bState.tokens[t.dataset.tk] = t.value;
+      bState.dirty = true;
+      msgB.classList.remove('show');
+      renderB();
+    } else if (t.matches('[data-tk-alpha]')) {
+      bState.alpha = Number(t.value);
+      bState.dirty = true;
+      msgB.classList.remove('show');
+      renderB();
+    }
+  });
+
+  /* ═══════════════════════════════════════════════════════════
+     方案 C：场景主题包
+     ═══════════════════════════════════════════════════════════ */
+  var PACKS = [
+    { key: 'default', name: '默认标准', desc: '沿用现有日志配色，中性正文 + 级别边条', palette: 'console', mode: '', rules: ['级别边条', 'SQL 语法色', '无整行底色'] },
+    { key: 'sql', name: 'SQL 分析', desc: '突出 SQL 行，弱化普通业务日志', palette: 'sql', mode: 'mode-sql', rules: ['SQL 行高亮', '非 SQL 行降透明', '参数 / 关键字分色'] },
+    { key: 'focus', name: '异常聚焦', desc: '只看错误与告警，普通日志退到背景', palette: 'focus', mode: 'mode-focus', rules: ['ERROR / WARN 加强', 'INFO 行降透明', '堆栈提亮'], tag: '推荐' },
+    { key: 'minimal', name: '极简', desc: '去掉整行底色，只保留级别色条', palette: 'minimal', mode: 'mode-minimal', rules: ['无整行底色', '边条 2px', '语法色降饱和'] },
+    { key: 'paper', name: '纸面打印', desc: '浅色底，适合截图与贴进文档', palette: 'paper', mode: '', rules: ['浅色背景', '高对比文字', '打印友好'] },
+    { key: 'night', name: '夜航', desc: '深蓝低亮度，长时间盯盘更柔和', palette: 'night', mode: '', rules: ['深蓝底', '低饱和配色', '弱化行底色'] }
+  ];
+  var cState = { site: 'dark', pack: 'default' };
+  var mockC = document.getElementById('mockC');
+  var logC = document.getElementById('logC');
+  var packGridC = document.getElementById('packGridC');
+
+  packGridC.innerHTML = PACKS.map(function (pk) {
+    var p = P[pk.palette];
+    return '<button type="button" class="pack-card" data-pack="' + pk.key + '">' +
+      '<span class="pack-thumb">' + thumbHtml(p, pk.mode) + '</span>' +
+      '<span class="pack-body">' +
+        '<span class="pack-name">' + pk.name + (pk.tag ? '<em>' + pk.tag + '</em>' : '') + '</span>' +
+        '<span class="pack-desc">' + pk.desc + '</span>' +
+        '<span class="pack-rules">' + pk.rules.map(function (r) { return '<i>' + r + '</i>'; }).join('') + '</span>' +
+      '</span></button>';
+  }).join('');
+  $$('.thumb', packGridC).forEach(function (el, i) { applyPalette(el, P[PACKS[i].palette]); });
+
+  function renderC() {
+    mockC.className = 'mock site-' + cState.site;
+    $$('[data-site]', mockC).forEach(function (b) { b.classList.toggle('on', b.dataset.site === cState.site); });
+    var pk = PACKS[0];
+    for (var i = 0; i < PACKS.length; i++) if (PACKS[i].key === cState.pack) pk = PACKS[i];
+    var p = P[pk.palette];
+    applyPalette(logC, p);
+    logC.className = 'log ' + (pk.mode || '');
+    $$('.pack-card', mockC).forEach(function (b) { b.classList.toggle('on', b.dataset.pack === pk.key); });
+    document.getElementById('pvChipC').textContent = pk.name;
+    document.getElementById('pvRulesC').innerHTML = pk.rules.map(function (r) { return '<span class="rule-chip">' + r + '</span>'; }).join('');
+  }
+
+  mockC.addEventListener('click', function (e) {
+    var siteBtn = e.target.closest('[data-site]');
+    if (siteBtn) { cState.site = siteBtn.dataset.site; renderC(); return; }
+    var card = e.target.closest('[data-pack]');
+    if (card) { cState.pack = card.dataset.pack; renderC(); }
+  });
+
+  /* ── 初始化 ── */
+  renderB();
+  renderC();
+})();
+</script>
+</body>
+</html>

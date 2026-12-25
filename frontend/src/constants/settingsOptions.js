@@ -4,7 +4,7 @@
  */
 
 /**
- * 左侧锚点顺序；id 作为 DOM id。
+ * 设置页顶部 Tab 顺序（布局：顶部 Tab + 外观内二级分段）；id 同时作为 DOM id 后缀。
  * component 指向 settings/ 下的分区组件，props 声明该分区需要的入参：
  * 新增分区只需放一个 Settings*.vue 并在这里加一项，模板与测试都不用改。
  */
@@ -16,8 +16,8 @@ export const SETTINGS_SECTIONS = [
     props: { draft: true, themes: true, update: true },
     label: '外观',
     title: '外观与主题',
-    desc: '三套预设色板，或逐项微调界面颜色',
-    hint: '选择预设会覆盖自定义颜色',
+    desc: '站点主题与日志内容主题各自独立，用右侧分段切换',
+    hint: '站点主题决定壳层，日志主题只决定日志阅读区',
   },
   {
     id: 'typography',
@@ -56,6 +56,13 @@ export const colorLabels = {
   bg: '页面背景', s1: '侧边栏', s2: '卡片 / 工具栏', bd: '边框', bd2: '强调边框',
   t1: '主文字', t2: '次要文字', t3: '辅助文字', ac: '强调色', ac2: '强调渐变',
   info: 'INFO', warn: 'WARN', err: 'ERROR', dbg: 'DEBUG', trc: 'TRACE',
+}
+
+/** 日志主题 14 个 token 的标签，键与 themes.js 的 LOG_TOKEN_KEYS 一致 */
+export const logColorLabels = {
+  bg: '日志背景', fg: '正文', muted: '时间戳 / 堆栈', num: '行号',
+  info: 'INFO', warn: 'WARN', err: 'ERROR', dbg: 'DEBUG', trc: 'TRACE',
+  sqlTag: 'SQL 标签', sqlKw: 'SQL 关键字', sqlStr: 'SQL 字符串', res: '结果 / 状态', hl: '搜索命中',
 }
 
 export const fontOptions = {

@@ -94,6 +94,7 @@ App 外壳
 ## 界面规则
 
 - 组件只消费语义 token（`--r*` / `--sp*` / `--sh*` / `--grad-*` / `--surf-*` / `--dur` / `--t*`），**不得写死颜色、圆角、阴影与过渡时长**；新表面效果先加 token。
+- 日志阅读区（行、级别、SQL、HTTP 状态、折叠条、查找命中）只消费 `--log-*`（14 个 token，由 `useSettings.apply()` 按日志主题解析注入），**不得直接使用站点 `--info/--warn/--err/--dbg/--trc/--ac`**，保证日志主题与站点主题互不影响。
 - 静态 token、`Element Plus` 桥接与可复用原子类只在 `global.css`：`.ui-eyebrow` / `.ui-grad-text` / `.ui-surface` / `.ui-kpi*` / `.ui-chip*` / `.ui-dot*` / `.ui-icon-btn` / `.ui-empty*` / `.ui-toolbar-group` / `.ui-divider-v`。
 - 图标按钮必须同时有 `el-tooltip` 与 `aria-label`；所有交互元素保留 `focus-visible`。
 - 上下文弹窗高度自适应：弹窗 `max-height: calc(100vh - 3vh - 20px)`，标题与操作条固定，日志区 `flex: 1` 占满剩余高度；遮罩层锁定 `overflow: hidden`，禁止整窗随页面滚动。

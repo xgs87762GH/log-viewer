@@ -35,14 +35,14 @@ defineEmits(['toggle'])
   align-items: center;
   justify-content: center;
   gap: 14px;
-  border: 1px solid color-mix(in srgb, var(--t3) 22%, transparent);
+  border: 1px solid color-mix(in srgb, var(--log-muted) 30%, transparent);
   border-radius: var(--r-sm);
   cursor: pointer;
   background: linear-gradient(90deg,
-    color-mix(in srgb, var(--t3) 10%, var(--log-bg)),
-    color-mix(in srgb, var(--ac) 8%, var(--log-bg)),
-    color-mix(in srgb, var(--t3) 10%, var(--log-bg)));
-  color: var(--t2);
+    color-mix(in srgb, var(--log-muted) 10%, var(--log-bg)),
+    color-mix(in srgb, var(--log-sql-kw) 10%, var(--log-bg)),
+    color-mix(in srgb, var(--log-muted) 10%, var(--log-bg)));
+  color: var(--log-muted);
   font-size: var(--fs-sm);
   font-weight: 600;
   font-family: var(--font-ui);
@@ -51,13 +51,13 @@ defineEmits(['toggle'])
               border-color var(--dur) var(--ease), box-shadow var(--dur) var(--ease);
 }
 .fold-bar:hover {
-  background: color-mix(in srgb, var(--ac) 18%, var(--log-bg));
-  border-color: color-mix(in srgb, var(--ac) 40%, transparent);
-  color: var(--ac);
-  box-shadow: 0 0 0 3px var(--ring);
+  background: color-mix(in srgb, var(--log-sql-kw) 20%, var(--log-bg));
+  border-color: color-mix(in srgb, var(--log-sql-kw) 45%, transparent);
+  color: var(--log-fg);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--log-sql-kw) 26%, transparent);
 }
 .fold-bar:focus-visible {
-  outline: 2px solid var(--ac);
+  outline: 2px solid var(--log-sql-kw);
   outline-offset: 1px;
 }
 .fold-bar-line {

@@ -1,11 +1,12 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { existsSync, readFileSync } from 'node:fs'
-import { THEMES } from '../src/constants/themes.js'
+import { THEMES, LOG_TOKEN_KEYS } from '../src/constants/themes.js'
 import { CONTEXT_CONFIG, CONTEXT_LIMITS } from '../src/constants/logContextConfig.js'
 import {
   SETTINGS_SECTIONS,
   colorLabels,
+  logColorLabels,
   fontOptions,
   sizeOptions,
 } from '../src/constants/settingsOptions.js'
@@ -32,6 +33,12 @@ test('colorLabels 覆盖全部预设色板键', () => {
     }
   }
   assert.equal(Object.keys(colorLabels).length, Object.keys(THEMES.dark.colors).length)
+})
+
+test('logColorLabels 与日志 token 键一一对应', () => {
+  assert.deepEqual(Object.keys(logColorLabels), LOG_TOKEN_KEYS)
+  assert.equal(Object.keys(logColorLabels).length, 14)
+  for (const label of Object.values(logColorLabels)) assert.ok(label && label.length >= 2)
 })
 
 test('fontOptions 与 DEFAULTS 字体一致且无重复项', () => {
@@ -71,17 +78,36 @@ test('上下文区间合法，行为分区沿用同一区间源', () => {
   }
 })
 
-test('设置页保留草稿提交 / 激活重取语义与视图注册', () => {
+test('设置页保留草稿提交 / 激活重取语义与布局 2 结构', () => {
   const page = readSrc('../src/components/settings/SettingsPage.vue')
   assert.ok(page.includes('settings.commit(snapshot(draft))'))
   assert.ok(page.includes('onActivated('), '切回页面应重取草稿')
-  assert.ok(page.includes('IntersectionObserver'), '分区锚点高亮')
+  assert.ok(page.includes('role="tablist"') && page.includes('role="tab"'), '顶部横向 Tab')
+  assert.ok(page.includes('v-show="activeSection === s.id"'), '一次只显示当前板块')
+  assert.ok(!page.includes('IntersectionObserver'), '不再使用滚动锚点高亮')
+  assert.ok(!page.includes('scrollIntoView'), '不再按锚点滚动')
   assert.ok(page.includes('sectionComponents[s.component]'), '分区按常量动态挂载')
   assert.ok(!page.includes("s.id === 'config'"), '不再按 id 硬编码分区分支')
   assert.ok(!page.includes('activeElement.blur()'), '不再使用 DOM 失焦 hack')
+  assert.ok(page.includes("logTheme: 'auto'"), '草稿含日志主题字段')
+  assert.ok(page.includes('logColors: source.logColors'), 'snapshot / copyInto 带 logColors')
+  assert.ok(page.includes('pickLogTheme'), '日志主题预设由页面统一处理')
 
   const appearance = readSrc('../src/components/settings/SettingsAppearance.vue')
-  assert.ok(appearance.includes('type="button"') && appearance.includes(':aria-pressed'))
+  assert.ok(appearance.includes('el-segmented'), '外观内二级分段')
+  assert.ok(appearance.includes('SettingsSiteTheme') && appearance.includes('SettingsLogTheme'))
+  for (const f of ['SettingsSiteTheme.vue', 'SettingsLogTheme.vue']) {
+    assert.ok(
+      existsSync(new URL(`../src/components/settings/${f}`, import.meta.url)),
+      `${f} 存在`,
+    )
+  }
+  const site = readSrc('../src/components/settings/SettingsSiteTheme.vue')
+  assert.ok(site.includes('type="button"') && site.includes(':aria-pressed'))
+  const log = readSrc('../src/components/settings/SettingsLogTheme.vue')
+  assert.ok(log.includes('resolveLogPalette'), '日志主题走统一解析')
+  assert.ok(log.includes('el-color-picker') && log.includes('logColorLabels'), '14 色逐项自定义')
+  assert.ok(log.includes('LOG_THEME_OPTIONS'), '预设卡片来自常量')
 
   const navigation = readSrc('../src/composables/useNavigation.js')
   assert.ok(navigation.includes("'settings'"), '?view=settings 应被接受')

@@ -6,10 +6,10 @@
 
 | 项 | 值 |
 | --- | --- |
-| 当前版本 | `1.3.0` |
+| 当前版本 | `1.4.0` |
 | 版本源 | `VERSION`（主源）、前端包与锁文件、`frontend/src/constants/version.js`、`frontend/index.html`、`server.py` / `manage.py` 兜底值 |
 | 历史发布说明 | [`RELEASE_NOTES_v1.0.1.md`](../RELEASE_NOTES_v1.0.1.md) |
-| 本版变更 | 见下文「v1.3.0」；提交顺序以 `git log` 为准 |
+| 本版变更 | 见下文「v1.4.0」；提交顺序以 `git log` 为准 |
 | 发布分支 | `main`（推送至 `origin/main`） |
 
 ## 已发布基线（v1.0.1）
@@ -31,6 +31,7 @@
 | 设计与导航 | `b6bd8f1`、`5a6da4c` | 语义 token + Element Plus 桥接；仪表盘、导航与二级视图重设计 |
 | 请求编排 | `ca6f2ae` | `envKey` 贯穿 URL 与缓存键；`apiClient` 超时 / 错误体、同键请求共享与独立取消、LRU 正文缓存、索引内存快照与跨标签失效、有限并发探测；含仪表盘 hero 裁切与级别分段按钮修复 |
 | 设置页 | `bdc5bbe` | 弹窗改独立视图 `?view=settings`；一级导航加入口、移除底部齿轮；分区锚点、草稿保存与三套主题用例 |
+| 日志主题 | v1.4.0 | 日志内容主题独立于站点：6 预设 + 14 色自定义 + 实时预览；设置页改顶部 Tab，外观内分段切换站点 / 日志主题 |
 
 ## v1.0.2
 
@@ -100,6 +101,30 @@
 - 明确禁止对日志服务器做定时轮询，并在 `useLogs.js`、`LogViewer.loadLog`、`server.py handle_proxy` 与 `docs/DESIGN.md` 写入硬约束。
 - 文档同步 README / FEATURES / DESIGN / CHANGELOG，`procutil.py` 列入项目结构。
 - 验证：构建、**118/118** 单测、5 个 Python 文件 `py_compile`、lint 0、`diff --check` 通过；真实浏览器核对抽屉四行布局、状态栏按钮、弹窗自适应、折叠预览、启动预检与日志轮转边界。
+
+## v1.4.0
+
+日志内容主题独立化与设置页分板块布局。
+
+**日志主题**
+
+- 新增 14 个日志 token：背景 / 正文 / 时间戳 / 堆栈 / 行号、INFO / WARN / ERROR / DEBUG / TRACE、SQL 标签 / 关键字 / 字符串、结果、状态、搜索命中；日志阅读区（行、级别、SQL、HTTP 状态、折叠条、查找命中）全部消费 `--log-*` 变量，与站点色板解耦。
+- 6 套日志预设：跟随站点（`auto`，默认）/ 控制台（`console`）/ 纸张（`paper`）/ 森林（`forest`）/ 高对比（`contrast`）/ 琥珀（`amber`）；`auto` 跟随站点主题，`warm` 用暖色控制台底、其余用深色控制台底。
+- 自定义：在任一预设基础上逐色调整 14 个颜色，自动转为 `custom` 并记录来源预设（仅草稿展示）；支持取色器选色。
+- 兼容：旧配置缺 `logTheme` / `logColors` 按 `auto` 处理，行为与升级前一致；预设键在加载与保存时以代码最新色板为准。
+- 实时预览复用真实日志行样式（`.ln`），叠加草稿的日志字体 / 字号 / 行高，保存前不影响全站。
+
+**设置页（布局 2）**
+
+- 顶部横向 Tab 切换 4 个板块（外观 / 字体 / 行为 / 配置），`role=tablist/tab/tabpanel`、`aria-selected`、roving `tabindex`，支持 ←/→ 回绕与 Home/End。
+- 「外观」内二级分段「站点主题 / 日志主题」：站点写 `theme/colors`，日志写 `logTheme/logColors`，互不覆盖。
+- 草稿语义不变：保存写入 `log_viewer_settings` 并即时生效，放弃还原；配置板块仍独立流程。
+- 配置导入导出摘要显示「站点 X · 日志 Y」。
+
+**测试**
+
+- 前端新增 `logThemes.test.js`（预设色板、auto 跟随、旧配置兼容、自定义回落、`applyLogTheme` / `applyLogColor`、`useSettings` 注入 `--log-*`、`global.css` 日志区只用 `--log-*`）；`settingsOptions.test.js` 增设置页布局断言；合计 **163/163**。
+- 真实页面核对 59 项：分段切换、预设与取色器改色、站点 / 日志互不影响、键盘导航、保存与刷新恢复、放弃 / 恢复默认、900px 窄屏无溢出。
 
 ## v1.3.0
 

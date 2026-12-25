@@ -13,6 +13,7 @@ import {
   NAV_L2_KEY,
   DRAWER_STORAGE_KEY,
 } from '../constants/storageKeys.js'
+import { logThemeLabel } from '../constants/themes.js'
 
 export const BUNDLE_APP = 'log-viewer'
 export const BUNDLE_SCHEMA = 1
@@ -50,11 +51,11 @@ export const SECTION_DEFS = [
   {
     key: 'settings',
     label: '主题与偏好设置',
-    hint: '主题、字体、阅读与加载行为',
+    hint: '站点主题、日志主题、字体与阅读行为',
     shape: 'object',
     scope: 'local',
     storage: { kind: 'settings' },
-    summarize: (v) => `主题 ${v?.theme || '默认'}`,
+    summarize: (v) => `站点 ${v?.theme || '默认'} · 日志 ${logThemeLabel(v?.logTheme)}`,
   },
   {
     key: 'fileIndex',

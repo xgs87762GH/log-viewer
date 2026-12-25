@@ -1,10 +1,10 @@
 <template>
-  <div ref="pageEl" class="settings-page">
+  <div class="settings-page">
     <header class="set-hero ui-surface">
       <div class="hero-copy">
         <span class="ui-eyebrow">Preferences / 偏好设置</span>
         <h1>让日志中心<span class="ui-grad-text">更适合你</span></h1>
-        <p>主题、字体与阅读行为集中在这里调整，另可导入导出配置。偏好改动先编辑为草稿，保存后才会应用到全站；离开本页不会写入。</p>
+        <p>站点主题、日志主题、字体与阅读行为按板块分页设置，另可导入导出配置。偏好改动先编辑为草稿，保存后才会应用到全站；离开本页不会写入。</p>
       </div>
       <div class="hero-side">
         <span class="ui-chip" :class="dirty ? 'ui-chip--warn' : 'ui-chip--ok'">
@@ -12,52 +12,53 @@
           {{ dirty ? '有未保存的更改' : '设置已同步' }}
         </span>
         <span class="ui-chip ui-chip--accent">{{ themeLabel }}主题</span>
+        <span class="ui-chip ui-chip--accent">日志 · {{ logThemeText }}</span>
       </div>
     </header>
 
-    <div class="set-body">
-      <nav class="set-nav" aria-label="设置分区">
-        <p class="nav-caption">分区导航</p>
-        <button
-          v-for="s in sections"
-          :key="s.id"
-          type="button"
-          class="nav-item"
-          :class="{ on: activeSection === s.id }"
-          :aria-current="activeSection === s.id ? 'true' : undefined"
-          @click="scrollToSection(s.id)"
-        >
-          <el-icon :size="16"><component :is="sectionIcons[s.icon]" /></el-icon>
-          <span class="nav-text">
-            <strong>{{ s.label }}</strong>
-            <small>{{ s.hint }}</small>
-          </span>
-        </button>
-        <p class="nav-tip">点击分区可快速定位。主题与颜色不会即时预览，保存后统一生效。</p>
-      </nav>
-
-      <div class="set-content">
-        <section
-          v-for="s in sections"
-          :id="`settings-${s.id}`"
-          :key="s.id"
-          class="set-card ui-surface"
-        >
-          <header class="card-head">
-            <span class="card-icon">
-              <el-icon :size="18"><component :is="sectionIcons[s.icon]" /></el-icon>
-            </span>
-            <div class="card-title">
-              <h2>{{ s.title }}</h2>
-              <p>{{ s.desc }}</p>
-            </div>
-          </header>
-          <div class="card-body">
-            <component :is="sectionComponents[s.component]" v-bind="propsFor(s)" />
-          </div>
-        </section>
-      </div>
+    <div class="set-tabs" role="tablist" aria-label="设置分区">
+      <button
+        v-for="s in sections"
+        :id="`settings-tab-${s.id}`"
+        :key="s.id"
+        type="button"
+        role="tab"
+        class="set-tab"
+        :class="{ on: activeSection === s.id }"
+        :aria-selected="activeSection === s.id"
+        :aria-controls="`settings-panel-${s.id}`"
+        :tabindex="activeSection === s.id ? 0 : -1"
+        :title="s.hint"
+        @click="activeSection = s.id"
+        @keydown="onTabKeydown"
+      >
+        <el-icon :size="15"><component :is="sectionIcons[s.icon]" /></el-icon>
+        <span>{{ s.label }}</span>
+      </button>
     </div>
+
+    <section
+      v-for="s in sections"
+      v-show="activeSection === s.id"
+      :id="`settings-panel-${s.id}`"
+      :key="s.id"
+      class="set-card ui-surface"
+      role="tabpanel"
+      :aria-labelledby="`settings-tab-${s.id}`"
+    >
+      <header class="card-head">
+        <span class="card-icon">
+          <el-icon :size="18"><component :is="sectionIcons[s.icon]" /></el-icon>
+        </span>
+        <div class="card-title">
+          <h2>{{ s.title }}</h2>
+          <p>{{ s.desc }}</p>
+        </div>
+      </header>
+      <div class="card-body">
+        <component :is="sectionComponents[s.component]" v-bind="propsFor(s)" />
+      </div>
+    </section>
 
     <footer class="set-bar">
       <div class="bar-note">
@@ -75,17 +76,18 @@
 <script setup>
 /**
  * SettingsPage —— 独立设置视图（keep-alive 内）
+ * 布局：顶部横向 Tab 切换四个板块，一次只显示当前板块；「外观」板块内再用二级分段
+ * 切「站点主题 / 日志主题」（见 SettingsAppearance）。
  * 草稿只在本组件：进入页面时从 settings.cfg 深拷贝一次，切走即丢弃，不误写入。
  * 保存仍走 settings.commit()，保留 apply/save/onCommit(needsReload) 契约。
  */
-import {
-  reactive, computed, ref, onMounted, onActivated, onDeactivated, onBeforeUnmount, nextTick,
-} from 'vue'
+import { reactive, computed, ref, onMounted, onActivated, onDeactivated, onBeforeUnmount, nextTick } from 'vue'
 import { Brush, EditPen, Operation, Folder } from '@element-plus/icons-vue'
 import { useSettings } from '../../composables/useSettings'
 import { useToast } from '../../composables/useToast'
 import { clampContextConfig } from '../../constants/logContextConfig'
 import { LOG_LIMITS } from '../../constants/logLimits'
+import { applyLogTheme, logThemeLabel } from '../../constants/themes'
 import { SETTINGS_SECTIONS } from '../../constants/settingsOptions'
 
 // 分区组件按文件名自动发现：新增分区只需放一个 Settings*.vue 并在 SETTINGS_SECTIONS 声明
@@ -111,15 +113,24 @@ function propsFor(section) {
   return props
 }
 
-const draft = reactive({ theme: 'dark', colors: {}, fonts: {}, sizes: {}, behavior: {} })
+const draft = reactive({
+  theme: 'dark',
+  colors: {},
+  logTheme: 'auto',
+  logColors: null,
+  logBase: '',
+  fonts: {},
+  sizes: {},
+  behavior: {},
+})
 const activeSection = ref(sections[0].id)
-const pageEl = ref(null)
-let observer = null
 
 function snapshot(source) {
   return JSON.parse(JSON.stringify({
     theme: source.theme,
     colors: source.colors,
+    logTheme: source.logTheme,
+    logColors: source.logColors,
     fonts: source.fonts,
     sizes: source.sizes,
     behavior: source.behavior,
@@ -129,6 +140,10 @@ function snapshot(source) {
 function copyInto(target, source) {
   target.theme = source.theme
   Object.assign(target.colors, source.colors)
+  target.logTheme = source.logTheme
+  target.logColors = source.logColors ? { ...source.logColors } : null
+  // 自定义日志主题「基于哪个预设」只是草稿内的展示信息，不落盘
+  target.logBase = ''
   Object.assign(target.fonts, source.fonts)
   Object.assign(target.sizes, source.sizes)
   Object.assign(target.behavior, source.behavior)
@@ -141,6 +156,7 @@ function hydrateDraft() {
 const dirty = computed(() =>
   JSON.stringify(snapshot(draft)) !== JSON.stringify(snapshot(settings.cfg)))
 const themeLabel = computed(() => settings.THEMES[draft.theme]?.name || '自定义')
+const logThemeText = computed(() => logThemeLabel(draft.logTheme))
 
 function pickTheme(key) {
   const theme = settings.THEMES[key]
@@ -149,8 +165,29 @@ function pickTheme(key) {
   Object.assign(draft.colors, JSON.parse(JSON.stringify(theme.colors)))
 }
 
+/** 日志主题预设：跟随站点不存自定义色；其余预设把色板拷进草稿，保存时一并落盘 */
+function pickLogTheme(key) {
+  const next = applyLogTheme(key)
+  if (next) Object.assign(draft, next)
+}
+
 function onSectionUpdate(payload = {}) {
   if (payload.theme) pickTheme(payload.theme)
+  if (payload.logTheme) pickLogTheme(payload.logTheme)
+}
+
+/** 顶部 Tab 键盘导航：左右方向键切换板块，Home / End 跳首尾（roving tabindex） */
+function onTabKeydown(e) {
+  const idx = sections.findIndex((s) => s.id === activeSection.value)
+  let next = null
+  if (e.key === 'ArrowRight') next = (idx + 1) % sections.length
+  else if (e.key === 'ArrowLeft') next = (idx - 1 + sections.length) % sections.length
+  else if (e.key === 'Home') next = 0
+  else if (e.key === 'End') next = sections.length - 1
+  if (next == null) return
+  e.preventDefault()
+  activeSection.value = sections[next].id
+  nextTick(() => document.getElementById(`settings-tab-${sections[next].id}`)?.focus())
 }
 
 function clampBehavior() {
@@ -189,52 +226,22 @@ function onReset() {
   toast.info('已恢复默认值', '点击「保存设置」后生效')
 }
 
-function scrollToSection(id) {
-  activeSection.value = id
-  const el = document.getElementById(`settings-${id}`)
-  if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' })
-}
-
-function setupObserver() {
-  if (observer || typeof IntersectionObserver === 'undefined') return
-  observer = new IntersectionObserver((entries) => {
-    const visible = entries
-      .filter((entry) => entry.isIntersecting)
-      .sort((a, b) => a.boundingClientRect.top - b.boundingClientRect.top)
-    if (visible.length) {
-      activeSection.value = visible[0].target.id.replace('settings-', '')
-    }
-  }, { root: pageEl.value, rootMargin: '-12% 0px -70% 0px', threshold: 0 })
-  for (const s of sections) {
-    const el = document.getElementById(`settings-${s.id}`)
-    if (el) observer.observe(el)
-  }
-}
-
-function teardownObserver() {
-  observer?.disconnect()
-  observer = null
-}
-
 // 首次挂载与每次从 keep-alive 激活都重取草稿：切走即丢弃，绝不自动写入
 // 订阅 settings 的提交广播：保存或「导入配置」写入 settings 段都会触发，
 // 此时把草稿重置为当前 cfg（= 刚导入/保存的值），既立即生效又消除「未保存」误报。
 let stopCommit = null
 function syncDraftFromCommit() { hydrateDraft() }
 
-onMounted(() => { hydrateDraft(); nextTick(setupObserver) })
+onMounted(() => { hydrateDraft() })
 onActivated(() => {
   hydrateDraft()
-  nextTick(setupObserver)
   if (!stopCommit) stopCommit = settings.onCommit(syncDraftFromCommit)
 })
 onDeactivated(() => {
-  teardownObserver()
   stopCommit?.()
   stopCommit = null
 })
 onBeforeUnmount(() => {
-  teardownObserver()
   stopCommit?.()
   stopCommit = null
 })
@@ -274,53 +281,33 @@ onBeforeUnmount(() => {
   display: flex; gap: var(--sp-2); flex-wrap: wrap;
 }
 
-.set-body {
-  display: grid; grid-template-columns: 220px minmax(0, 1fr);
-  gap: var(--sp-4); align-items: start;
+/* 顶部横向 Tab：吸顶在滚动容器顶端，窄屏可横向滚动 */
+.set-tabs {
+  position: sticky; top: 0; z-index: 6;
+  display: flex; gap: 2px; overflow-x: auto;
+  padding: 4px 2px 0;
+  background: var(--bg);
+  border-bottom: 1px solid var(--bd);
+  scrollbar-width: none;
 }
-.set-nav {
-  position: sticky; top: 0;
-  display: flex; flex-direction: column; gap: var(--sp-2);
-  padding: var(--sp-3);
-  border: 1px solid var(--bd); border-radius: var(--r-lg);
-  background: var(--grad-surface), var(--s1); box-shadow: var(--sh-1);
-}
-.nav-caption {
-  font-size: var(--fs-xs); font-weight: 700; letter-spacing: .12em;
-  text-transform: uppercase; color: var(--t3); padding: 2px var(--sp-3);
-}
-.nav-item {
-  position: relative; display: flex; align-items: center; gap: var(--sp-3);
-  width: 100%; padding: var(--sp-3);
-  border: 1px solid transparent; border-radius: var(--r);
-  background-color: color-mix(in srgb, var(--ac) 0%, transparent);
-  color: var(--t2); font-family: inherit;
-  text-align: left; cursor: pointer;
-  /* 镂空图标底下的底色过渡会造成明暗插值闪烁，这里离散切换 */
+.set-tabs::-webkit-scrollbar { display: none }
+.set-tab {
+  position: relative; display: inline-flex; align-items: center; gap: 7px; white-space: nowrap;
+  padding: 10px 14px 12px; border: 0; border-radius: var(--r) var(--r) 0 0;
+  background-color: transparent; color: var(--t2);
+  font-family: inherit; font-size: 13px; font-weight: 600; cursor: pointer;
+  /* 与左侧标签一致：镂空图标下不做底色过渡，避免明暗插值闪烁 */
   transition: none;
 }
-.nav-item::before {
-  content: ''; position: absolute; left: 0; top: 22%; height: 56%;
-  width: 3px; border-radius: 0 3px 3px 0; background: var(--grad-accent);
-  transform: scaleY(0); transition: transform var(--dur) var(--ease);
+.set-tab:hover { color: var(--t1); background-color: var(--surf-hover) }
+.set-tab.on { color: var(--ac) }
+.set-tab.on::after {
+  content: ''; position: absolute; left: 10px; right: 10px; bottom: -1px; height: 2px;
+  border-radius: 2px 2px 0 0; background: var(--grad-accent);
 }
-.nav-item:hover { background-color: var(--surf-hover) }
-.nav-item.on {
-  color: var(--ac); background-color: var(--surf-active);
-  border-color: color-mix(in srgb, var(--ac) 24%, transparent);
-}
-.nav-item.on::before { transform: scaleY(1) }
-.nav-item:focus-visible { outline: 2px solid var(--ac); outline-offset: 2px }
-.nav-text { display: flex; flex-direction: column; gap: 3px; min-width: 0 }
-.nav-text strong { font-size: var(--fs-sm); font-weight: 700 }
-.nav-text small { font-size: var(--fs-xs); color: var(--t3); line-height: 1.4 }
-.nav-tip {
-  margin-top: var(--sp-2); padding-top: var(--sp-3); border-top: 1px solid var(--bd);
-  font-size: var(--fs-xs); line-height: 1.6; color: var(--t3);
-}
+.set-tab:focus-visible { outline: 2px solid var(--ac); outline-offset: -2px }
 
-.set-content { display: flex; flex-direction: column; gap: var(--sp-4); min-width: 0 }
-.set-card { padding: var(--sp-5); border-radius: var(--r-lg); scroll-margin-top: var(--sp-4) }
+.set-card { padding: var(--sp-5); border-radius: var(--r-lg) }
 .card-head {
   display: flex; align-items: center; gap: var(--sp-3);
   padding-bottom: var(--sp-4); margin-bottom: var(--sp-4);
@@ -337,7 +324,7 @@ onBeforeUnmount(() => {
 .card-title p { font-size: var(--fs-xs); color: var(--t3); margin-top: 3px }
 
 .set-bar {
-  position: sticky; bottom: 0; z-index: 5;
+  position: sticky; bottom: 0; z-index: 5; margin-top: auto;
   display: flex; align-items: center; justify-content: space-between;
   flex-wrap: wrap; gap: var(--sp-3); padding: var(--sp-3) var(--sp-4);
   border: 1px solid var(--bd); border-radius: var(--r-lg);
@@ -354,11 +341,6 @@ onBeforeUnmount(() => {
   .settings-page { padding: var(--sp-4) }
   .set-hero { padding: var(--sp-4) }
   .hero-copy h1 { font-size: var(--fs-xl) }
-  .set-body { grid-template-columns: 1fr }
-  .set-nav { position: static; flex-direction: row; flex-wrap: wrap; align-items: center }
-  .nav-caption, .nav-tip { display: none }
-  .nav-item { width: auto; flex: 1 1 140px }
-  .nav-item::before { display: none }
   .set-card { padding: var(--sp-4) }
   .set-bar { flex-direction: column; align-items: stretch }
   .bar-actions { justify-content: flex-end }

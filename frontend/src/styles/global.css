@@ -39,7 +39,12 @@
   --fs-xs: 11px; --fs-sm: 12px; --fs-lg: 16px; --fs-xl: 22px;
   --el-color-primary: var(--ac);
   --log-bg: #111418; --log-fg: #c8cdd5; --log-muted: #6b7280; --log-num: #555b66;
+  --log-info: #3fb950; --log-warn: #d29922; --log-err: #f85149; --log-dbg: #79c0ff; --log-trc: #d2a8ff;
+  --log-info-bg: rgba(63, 185, 80, .12); --log-warn-bg: rgba(210, 153, 34, .12);
+  --log-err-bg: rgba(248, 81, 73, .12); --log-dbg-bg: rgba(121, 192, 255, .12);
+  --log-trc-bg: rgba(210, 168, 255, .12);
   --log-sql-tag: #6aadb3; --log-sql-kw: #7a9fc2; --log-sql-str: #a89070; --log-res: #7a9e80;
+  --log-hl: #f0c000;
 }
 
 html.dark { color-scheme: dark }
@@ -96,7 +101,7 @@ body {
 }
 /* 悬停只高亮，绝不撑开行高 / 自动换行展开 */
 .ln:hover {
-  background: color-mix(in srgb, var(--ac) 8%, transparent);
+  background: color-mix(in srgb, var(--log-fg) 8%, transparent);
 }
 .ln .no {
   color: var(--log-num);
@@ -137,7 +142,7 @@ body {
   overflow: visible;
   text-overflow: unset;
 }
-.ln.wrap:hover { background: color-mix(in srgb, var(--ac) 6%, transparent) }
+.ln.wrap:hover { background: color-mix(in srgb, var(--log-fg) 6%, transparent) }
 
 /* 文章式折叠预览：仅限制该行预览高度 + 底部淡出，正文数据不截断 */
 .ln.clipped {
@@ -159,32 +164,33 @@ body {
   );
 }
 
-/* 级别：左边条为主，正文保持中性色；未识别级别也正常显示 */
-.ln-I { border-left-color: var(--info) }
-.ln-W { border-left-color: var(--warn); background: var(--warn-bg) }
-.ln-E { border-left-color: var(--err); background: var(--err-bg) }
-.ln-D { border-left-color: var(--dbg) }
-.ln-T { border-left-color: var(--trc) }
+/* 级别：左边条为主，正文保持中性色；未识别级别也正常显示
+   全部消费 --log-* 变量（日志主题注入），与站点主题的 --info 等壳层级别色解耦 */
+.ln-I { border-left-color: var(--log-info) }
+.ln-W { border-left-color: var(--log-warn); background: var(--log-warn-bg) }
+.ln-E { border-left-color: var(--log-err); background: var(--log-err-bg) }
+.ln-D { border-left-color: var(--log-dbg) }
+.ln-T { border-left-color: var(--log-trc) }
 
 .ln .ts { color: var(--log-muted) }
 .ln .thr {
-  color: color-mix(in srgb, var(--trc) 75%, var(--log-fg));
+  color: color-mix(in srgb, var(--log-trc) 75%, var(--log-fg));
   opacity: 0.9;
 }
 .ln .stk { color: var(--log-muted); font-style: italic }
-.ln .exc { color: var(--err); font-weight: 600 }
+.ln .exc { color: var(--log-err); font-weight: 600 }
 
 .ln .kw { font-weight: 600 }
-.ln-I .kw { color: var(--info) }
-.ln-W .kw { color: var(--warn) }
-.ln-E .kw { color: var(--err) }
-.ln-D .kw { color: var(--dbg) }
-.ln-T .kw { color: var(--trc) }
+.ln-I .kw { color: var(--log-info) }
+.ln-W .kw { color: var(--log-warn) }
+.ln-E .kw { color: var(--log-err) }
+.ln-D .kw { color: var(--log-dbg) }
+.ln-T .kw { color: var(--log-trc) }
 
 .ln .http { font-weight: 600 }
-.ln .http-2 { color: var(--info) }
-.ln .http-4 { color: var(--warn) }
-.ln .http-5 { color: var(--err) }
+.ln .http-2 { color: var(--log-info) }
+.ln .http-4 { color: var(--log-warn) }
+.ln .http-5 { color: var(--log-err) }
 
 .ln .sql-tag {
   color: var(--log-sql-tag);
@@ -201,31 +207,31 @@ body {
 .ln .sql-str { color: var(--log-sql-str) }
 .ln .sql { color: var(--log-sql-kw) }
 
-.ln .meth { color: var(--trc) }
+.ln .meth { color: var(--log-trc) }
 .ln .res {
   color: var(--log-res);
   font-weight: 500;
 }
 .ln mark.hit {
-  background: color-mix(in srgb, #f0c000 72%, transparent);
+  background: color-mix(in srgb, var(--log-hl) 72%, transparent);
   color: var(--log-fg);
   border-radius: 2px;
   padding: 0 2px;
   font-weight: 700;
-  box-shadow: 0 0 0 1px color-mix(in srgb, #f0c000 55%, transparent);
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--log-hl) 55%, transparent);
 }
 
 /* ══ 独立高亮 / 查找命中 / 当前定位行：v-html 产出，样式必须全局 ══ */
 .ln mark.hl {
-  background: color-mix(in srgb, var(--trc) 42%, transparent);
+  background: color-mix(in srgb, var(--log-trc) 42%, transparent);
   color: var(--log-fg);
   border-radius: 2px;
   padding: 0 2px;
   font-weight: 700;
-  box-shadow: 0 0 0 1px color-mix(in srgb, var(--trc) 60%, transparent);
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--log-trc) 60%, transparent);
 }
 .ln mark.find-hit {
-  background: color-mix(in srgb, var(--ac) 34%, transparent);
+  background: color-mix(in srgb, var(--log-dbg) 34%, transparent);
   color: var(--log-fg);
   border-radius: 2px;
   padding: 0 2px;
@@ -234,10 +240,10 @@ body {
 /* 关键词重叠时不让嵌套 mark 叠加背景 */
 .ln mark mark { background: transparent; box-shadow: none; padding: 0; font-weight: inherit }
 .ln.ln-find-current {
-  background: color-mix(in srgb, var(--ac) 14%, transparent);
-  box-shadow: inset 3px 0 0 var(--ac), inset 0 0 0 1px color-mix(in srgb, var(--ac) 34%, transparent);
+  background: color-mix(in srgb, var(--log-dbg) 14%, transparent);
+  box-shadow: inset 3px 0 0 var(--log-dbg), inset 0 0 0 1px color-mix(in srgb, var(--log-dbg) 34%, transparent);
 }
-.ln.ln-find-current:hover { background: color-mix(in srgb, var(--ac) 18%, transparent) }
+.ln.ln-find-current:hover { background: color-mix(in srgb, var(--log-dbg) 18%, transparent) }
 
 /* ══ 行上下文操作项：hover 出现，绝对定位，绝不撑开行高 ══ */
 .ln { position: relative }
