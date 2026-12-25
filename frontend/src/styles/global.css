@@ -36,7 +36,7 @@
   --font-log: Consolas, 'Courier New', 'Microsoft YaHei', monospace;
   --row-h: 22px;
   --fs-base: 14px; --fs-log: 13px; --lh-log: 1.65;
-  --fs-xs: 11px; --fs-sm: 12px; --fs-lg: 16px; --fs-xl: 22px;
+  --fs-xs: 11px; --fs-sm: 12px; --fs-md: 14px; --fs-lg: 16px; --fs-xl: 22px;
   --el-color-primary: var(--ac);
   --log-bg: #111418; --log-fg: #c8cdd5; --log-muted: #6b7280; --log-num: #555b66;
   --log-info: #3fb950; --log-warn: #d29922; --log-err: #f85149; --log-dbg: #79c0ff; --log-trc: #d2a8ff;
@@ -582,3 +582,37 @@ body {
   box-shadow: var(--sh-1);
 }
 .ln-ctx-btn:hover { box-shadow: 0 0 0 3px var(--ring) }
+
+/* 更新说明 Markdown（v-html 产出，样式统一放 global.css，仅用语义 token） */
+.upd-md h1, .upd-md h2, .upd-md h3, .upd-md h4 {
+  margin: .95em 0 .45em; color: var(--t1); font-weight: 600; line-height: 1.4;
+}
+.upd-md h1:first-child, .upd-md h2:first-child, .upd-md h3:first-child { margin-top: 0 }
+.upd-md h1 { font-size: calc(var(--fs-md) + 3px) }
+.upd-md h2 {
+  font-size: calc(var(--fs-md) + 1px);
+  border-bottom: 1px solid var(--bd2); padding-bottom: .3em;
+}
+.upd-md h3, .upd-md h4 { font-size: var(--fs-md) }
+.upd-md p { margin: .5em 0 }
+.upd-md ul, .upd-md ol { margin: .5em 0; padding-left: 1.5em }
+.upd-md li { margin: .25em 0 }
+.upd-md li::marker { color: var(--ac) }
+.upd-md strong { color: var(--t1); font-weight: 600 }
+.upd-md code {
+  padding: .1em .35em; border: 1px solid var(--bd); border-radius: var(--r-xs);
+  background: var(--s2); font-family: var(--font-log); font-size: .92em; color: var(--t1);
+}
+.upd-md pre {
+  margin: .6em 0; padding: var(--sp-3); border: 1px solid var(--bd);
+  border-radius: var(--r-sm); background: var(--s2); overflow: auto;
+}
+.upd-md pre code { padding: 0; border: 0; background: none }
+.upd-md blockquote {
+  margin: .6em 0; padding: .2em .8em; border-left: 3px solid var(--ac);
+  color: var(--t3); background: var(--s2);
+}
+.upd-md a { color: var(--ac); text-decoration: none }
+.upd-md a:hover { text-decoration: underline }
+.upd-md hr { margin: .9em 0; border: 0; border-top: 1px solid var(--bd) }
+.upd-md del { color: var(--t3) }

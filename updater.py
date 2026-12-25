@@ -41,6 +41,16 @@ MAX_EXTRACT_BYTES = 400 * 1024 * 1024
 MAX_EXTRACT_FILES = 5000
 MANIFEST_ASSET = "release.json"
 HEALTH_TIMEOUT_SEC = 35
+# GitHub 直连不稳定时的代理备选前缀（可用 LOG_VIEWER_GITHUB_PROXIES 覆盖，逗号分隔；设为空字符串关闭）
+DEFAULT_GITHUB_PROXIES = (
+    "https://ghproxy.net",
+    "https://gh-proxy.com",
+    "https://ghfast.top",
+)
+_GITHUB_HOSTS = {
+    "api.github.com", "github.com",
+    "objects.githubusercontent.com", "release-assets.githubusercontent.com",
+}
 
 STATE_FILE_NAME = "update-state.json"
 LOG_FILE_NAME = "update.log"
@@ -187,16 +197,52 @@ def _open_url(url: str, timeout: float, headers: dict | None = None, max_bytes: 
         raise UpdateError("请求失败：{}".format(e)) from e
 
 
-def _fetch_json(url: str, timeout: float = CHECK_TIMEOUT_SEC):
-    limit = 2 * 1024 * 1024
-    with _open_url(url, timeout, headers={"Accept": "application/vnd.github+json"}) as resp:
-        raw = resp.read(limit + 1)
-    if len(raw) > limit:
-        raise UpdateError("响应过大")
+def _github_proxies() -> list[str]:
+    raw = os.environ.get("LOG_VIEWER_GITHUB_PROXIES")
+    if raw is None:
+        return list(DEFAULT_GITHUB_PROXIES)
+    return [p.strip().rstrip("/") for p in raw.split(",") if p.strip()]
+
+
+def _candidate_urls(url: str) -> list[str]:
+    """GitHub 直连 URL 后面追加代理备选；其它地址（含本地测试服务）保持单候选。"""
+    url = str(url or "").strip()
+    out = [url]
     try:
-        return json.loads(raw.decode("utf-8"))
-    except Exception as e:
-        raise UpdateError("响应不是合法 JSON") from e
+        import urllib.parse
+        parsed = urllib.parse.urlparse(url)
+        if parsed.scheme != "https" or parsed.netloc.lower() not in _GITHUB_HOSTS:
+            return out
+    except Exception:
+        return out
+    for prefix in _github_proxies():
+        cand = prefix + "/" + url
+        if cand not in out:
+            out.append(cand)
+    return out
+
+
+def _fetch_json(url: str, timeout: float = CHECK_TIMEOUT_SEC):
+    """读取 JSON；直连失败时依次尝试 GitHub 代理备选。"""
+    limit = 2 * 1024 * 1024
+    candidates = _candidate_urls(url)
+    last = None
+    for i, candidate in enumerate(candidates):
+        # 备选代理给更短的超时，避免启动时长时间卡住
+        t = timeout if i == 0 else min(timeout, 8)
+        try:
+            with _open_url(candidate, t, headers={"Accept": "application/vnd.github+json"}) as resp:
+                raw = resp.read(limit + 1)
+            if len(raw) > limit:
+                raise UpdateError("响应过大")
+            try:
+                return json.loads(raw.decode("utf-8-sig"))
+            except Exception as e:
+                raise UpdateError("响应不是合法 JSON") from e
+        except (UpdateError, OSError, ValueError) as e:
+            last = e
+    msg = str(last or "网络不可达")
+    raise UpdateError("{}（已尝试直连与 {} 个代理备选）".format(msg, max(0, len(candidates) - 1)))
 
 
 def _is_http_url(url) -> bool:
@@ -711,40 +757,44 @@ def collect_install_files(staged_dir: Path) -> list[str]:
 
 def download_package(url: str, dest: Path, expected_sha256: str | None = None,
                      root: Path | None = None) -> str:
-    """流式下载更新包到 dest，边下边算 sha256；返回摘要。"""
+    """流式下载更新包到 dest，边下边算 sha256；直连失败时尝试 GitHub 代理备选。"""
     dest = Path(dest)
     dest.parent.mkdir(parents=True, exist_ok=True)
     if not _is_http_url(url):
         raise UpdateError("更新包下载地址不合法")
-    tmp = dest.with_name(dest.name + ".part")
-    h = hashlib.sha256()
-    size = 0
-    try:
-        with _open_url(url, DOWNLOAD_TIMEOUT_SEC) as resp, open(tmp, "wb") as out:
-            cl = resp.headers.get("Content-Length")
-            total = int(cl) if cl and str(cl).isdigit() else 0
-            while True:
-                chunk = resp.read(1024 * 64)
-                if not chunk:
-                    break
-                size += len(chunk)
-                if size > MAX_PACKAGE_BYTES:
-                    raise UpdateError("更新包体积超过上限")
-                h.update(chunk)
-                out.write(chunk)
-            if root is not None and total:
-                _log_line(root, "更新包下载完成：{:.1f} MB".format(size / (1024 * 1024)))
-        digest = h.hexdigest()
-        if expected_sha256 and digest.lower() != str(expected_sha256).lower():
-            raise UpdateError("更新包 sha256 校验失败")
-        os.replace(tmp, dest)
-        return digest
-    except Exception:
+    candidates = _candidate_urls(url)
+    last = None
+    for index, candidate in enumerate(candidates):
+        tmp = dest.with_name(dest.name + ".part")
+        h = hashlib.sha256()
+        size = 0
         try:
-            tmp.unlink()
-        except OSError:
-            pass
-        raise
+            with _open_url(candidate, DOWNLOAD_TIMEOUT_SEC) as resp, open(tmp, "wb") as out:
+                cl = resp.headers.get("Content-Length")
+                total = int(cl) if cl and str(cl).isdigit() else 0
+                while True:
+                    chunk = resp.read(1024 * 64)
+                    if not chunk:
+                        break
+                    size += len(chunk)
+                    if size > MAX_PACKAGE_BYTES:
+                        raise UpdateError("更新包体积超过上限")
+                    h.update(chunk)
+                    out.write(chunk)
+                if root is not None and total:
+                    _log_line(root, "更新包下载完成：{:.1f} MB".format(size / (1024 * 1024)))
+            digest = h.hexdigest()
+            if expected_sha256 and digest.lower() != str(expected_sha256).lower():
+                raise UpdateError("更新包 sha256 校验失败")
+            os.replace(tmp, dest)
+            return digest
+        except (UpdateError, OSError, ValueError) as e:
+            last = e
+            try:
+                tmp.unlink()
+            except OSError:
+                pass
+    raise last or UpdateError("下载失败")
 
 
 # ── 备份 / 恢复 ──────────────────────────────────────────

@@ -46,6 +46,7 @@
 | `utils/configError.js` | 配置后端错误文案（导入导出与服务管理共用） |
 | `utils/storage.js` | localStorage / sessionStorage 容错封装（`safeGet` / `safeSet` / `safeGetJson`），隐私模式与配额满不抛异常 |
 | `utils/clipboard.js` / `utils/format.js` | 剪贴板写入与字节数格式化（日志窗口、上下文弹窗、仪表盘、历史栏共用，禁止各组件重复实现） |
+| `utils/markdown.js` | 更新说明 Markdown 渲染：先 HTML 转义再仅注入白名单标签，链接仅放行 http(s)，样式统一在 `global.css` |
 | `constants/versionCheck.js` | 更新 API 路径、发布页链接与阶段文案常量 |
 | `composables/useConfigTransfer.js` | 配置导入导出编排：按 `SECTION_DEFS` 遍历读写；设置段含 `logTheme` / `logColors`；导入服务配置后刷新 `useLogsConfigAdmin` 内存副本 |
 | `composables/useVersionCheck.js` | 版本检查编排：启动时调用 `/api/update/check`、1 小时缓存、请求去重、页面常驻每 24 小时复查、切回标签页按缓存补查、失败静默降级 |
@@ -53,7 +54,7 @@
 | `composables/useLogCache.js` / `useNavPrefs.js` | 本地磁盘缓存用量状态 / 导航收藏与最近访问状态 |
 | `config_store.py` | 后端配置仓库：读取、结构校验、备份、原子写与导入（`ConfigStore`） |
 | `logcache.py` | 归档日志尾部磁盘缓存：path 含 key 摘要防碰撞、LIKE 转义、并发独立 `.part`、LRU 与 TTL |
-| `updater.py` | 自更新服务端：检查 Release、下载校验、安全解压、备份、原子替换、健康检查与回滚；`read_version` 是全项目版本读取唯一实现 |
+| `updater.py` | 自更新服务端：检查 Release（GitHub 直连失败自动回退代理备选）、下载校验、安全解压、备份、原子替换、健康检查与回滚；`read_version` 是全项目版本读取唯一实现 |
 | `access_store.py` / `procutil.py` / `envfile.py` | SQLite 访问记录 / 进程端口查询 / `.env` 加载（兼容 BOM） |
 
 ## 状态唯一来源

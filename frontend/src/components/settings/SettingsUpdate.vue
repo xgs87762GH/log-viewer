@@ -19,7 +19,7 @@
         <h3>更新说明</h3>
         <span v-if="update.latest">v{{ update.latest }}</span>
       </header>
-      <pre class="upd-notes">{{ update.notes }}</pre>
+      <div v-if="update.notes" class="upd-notes upd-md" v-html="notesHtml"></div>
     </section>
 
     <div class="upd-actions">
@@ -91,6 +91,7 @@ import { useVersionCheck } from '../../composables/useVersionCheck'
 import { useToast } from '../../composables/useToast'
 import { requestJson } from '../../utils/apiClient'
 import { isActiveUpdatePhase } from '../../utils/versionCheck'
+import { renderMarkdown } from '../../utils/markdown'
 import {
   UPDATE_APPLY_API, UPDATE_ROLLBACK_API, UPDATE_STATUS_API,
   UPDATE_PHASE_LABELS, GITHUB_RELEASE_PAGE,
@@ -100,6 +101,7 @@ import { APP_VERSION } from '../../constants/version'
 
 const update = useVersionCheck()
 const toast = useToast()
+const notesHtml = computed(() => renderMarkdown(update.notes))
 
 const status = ref({ phase: 'idle', currentVersion: APP_VERSION, log: '' })
 const confirmMode = ref('')
@@ -296,8 +298,8 @@ onBeforeUnmount(() => {
 .upd-head h3 { margin: 0; font-size: var(--fs-md); color: var(--t1) }
 .upd-head span { color: var(--t3); font-size: var(--fs-xs) }
 .upd-notes {
-  margin: 0; max-height: 260px; overflow: auto; white-space: pre-wrap; word-break: break-word;
-  font-family: inherit; font-size: var(--fs-sm); color: var(--t2); line-height: 1.7;
+  margin: 0; max-height: 360px; overflow: auto; word-break: break-word;
+  color: var(--t2); font-size: var(--fs-sm); line-height: 1.7;
 }
 .upd-actions { display: flex; align-items: center; flex-wrap: wrap; gap: var(--sp-3) }
 .upd-link { color: var(--ac); font-size: var(--fs-sm); text-decoration: none }

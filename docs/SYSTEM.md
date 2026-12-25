@@ -100,7 +100,7 @@ frontend/src/
 
 配置管理分层：`config_store.py` 的 `ConfigStore(root)` 统一配置读取、校验、备份与原子写（`server.py` 仅做 HTTP 适配）；前端 `utils/logsConfig.js` 以不可变纯函数完成环境 / 服务草稿校验与增删改，`composables/useLogsConfigAdmin.js` 负责网络编排与热重载，`SettingsServices.vue` 只做渲染交互。`/config/*` 仅允许读取 `config/` 下平铺文件，明确拒绝 `access.json`、路径分隔符与 `..`。
 
-版本检查与自更新：前端只调用同源 `/api/update/check`，由后端直连 GitHub Release（公开只读 API，忽略系统代理），读取 `log-viewer-v<ver>.zip` 与 `release.json` 校验清单；Release 不可用时退回 tags 仅做版本提示（`canUpdate=false`），失败静默降级。检查结果服务端缓存 30 分钟、前端 localStorage 缓存 1 小时；页面启动时检查一次，页面常驻每 24 小时自动复查，切回标签页按缓存补查。
+版本检查与自更新：前端只调用同源 `/api/update/check`，由后端直连 GitHub Release（公开只读 API，忽略系统代理），读取 `log-viewer-v<ver>.zip` 与 `release.json` 校验清单；Release 不可用时退回 tags 仅做版本提示（`canUpdate=false`），失败静默降级。GitHub API、校验清单与更新包下载在直连失败 / 超时时依次尝试代理备选（`DEFAULT_GITHUB_PROXIES`，环境变量 `LOG_VIEWER_GITHUB_PROXIES` 逗号分隔可覆盖、置空关闭），候选只针对 GitHub 域名，sha256 校验规则不变。检查结果服务端缓存 30 分钟、前端 localStorage 缓存 1 小时；页面启动时检查一次，页面常驻每 24 小时自动复查，切回标签页按缓存补查。
 
 自更新由独立进程 `updater.py` 执行，避免服务替换自身文件：停服前先完成下载、sha256 校验、安全解压（拒绝路径穿越 / 绝对路径 / 符号链接 / 压缩炸弹）与备份（`backup/update-<old>-<ts>.zip` + `.json`）；随后停服、原子替换程序文件、启动新版本并轮询 `/api/health` 确认版本；任一步失败自动回滚备份并重启旧版本。`config/{logs,access,cache}.json`、`.env`、`data/`、`backup/`、`.runtime/`、`frontend/node_modules/` 等受保护路径永不覆盖。更新接口**不校验 IP 白名单**，任何页面用户都可经 UI 显式确认后触发；进度与日志写入 `.runtime/update-state.json` / `.runtime/update.log`。
 

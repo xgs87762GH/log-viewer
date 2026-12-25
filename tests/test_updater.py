@@ -9,6 +9,7 @@ import threading
 import unittest
 import zipfile
 from contextlib import redirect_stdout
+from unittest.mock import patch
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
@@ -663,6 +664,75 @@ class DownloadAndCheckTest(unittest.TestCase):
             self.assertIn("v1.4.0", out)
             self.assertIn("v1.5.0", out)
             self.assertIn("可自助更新: 是", out)
+
+
+class GithubProxyFallbackTest(unittest.TestCase):
+    def test_candidate_urls_only_for_github(self):
+        direct = "https://api.github.com/repos/demo/repo/releases"
+        with patch.dict(os.environ, {}, clear=False):
+            os.environ.pop("LOG_VIEWER_GITHUB_PROXIES", None)
+            urls = updater._candidate_urls(direct)
+            self.assertEqual(urls[0], direct)
+            self.assertEqual(len(urls), 1 + len(updater.DEFAULT_GITHUB_PROXIES))
+            for cand, prefix in zip(urls[1:], updater.DEFAULT_GITHUB_PROXIES):
+                self.assertEqual(cand, prefix + "/" + direct)
+        local = "http://127.0.0.1:18080/pkg.zip"
+        self.assertEqual(updater._candidate_urls(local), [local])
+        with patch.dict(os.environ, {"LOG_VIEWER_GITHUB_PROXIES": ""}):
+            self.assertEqual(updater._candidate_urls(direct), [direct])
+        with patch.dict(os.environ, {"LOG_VIEWER_GITHUB_PROXIES": "https://my-proxy.example, "}):
+            self.assertEqual(
+                updater._candidate_urls(direct),
+                [direct, "https://my-proxy.example/" + direct],
+            )
+
+    def test_fetch_json_falls_back_to_proxy_on_timeout(self):
+        direct = "https://api.github.com/repos/demo/repo/releases"
+        calls = []
+
+        def fake_open(url, timeout, headers=None):
+            calls.append(url)
+            if url == direct:
+                raise updater.UpdateError("网络不可达：timed out")
+            return io.BytesIO(json.dumps({"ok": True, "via": "proxy"}).encode("utf-8"))
+
+        orig = updater._open_url
+        try:
+            updater._open_url = fake_open
+            data = updater._fetch_json(direct)
+        finally:
+            updater._open_url = orig
+        self.assertEqual(data, {"ok": True, "via": "proxy"})
+        self.assertEqual(calls[0], direct)
+        self.assertEqual(calls[1], updater.DEFAULT_GITHUB_PROXIES[0] + "/" + direct)
+
+    def test_download_package_falls_back_to_proxy(self):
+        direct = "https://github.com/demo/repo/releases/download/v1.7.1/log-viewer-v1.7.1.zip"
+        payload = b"update-package-bytes"
+        digest = hashlib.sha256(payload).hexdigest()
+        calls = []
+
+        class FakeResp(io.BytesIO):
+            headers = {}
+
+        def fake_open(url, timeout, headers=None):
+            calls.append(url)
+            if url == direct:
+                raise updater.UpdateError("网络不可达：timed out")
+            return FakeResp(payload)
+
+        orig = updater._open_url
+        try:
+            updater._open_url = fake_open
+            with tempfile.TemporaryDirectory() as td:
+                dest = Path(td) / "pkg.zip"
+                self.assertEqual(updater.download_package(direct, dest, digest), digest)
+                self.assertEqual(dest.read_bytes(), payload)
+                self.assertFalse(dest.with_name(dest.name + ".part").exists())
+        finally:
+            updater._open_url = orig
+        self.assertEqual(calls[0], direct)
+        self.assertEqual(calls[1], updater.DEFAULT_GITHUB_PROXIES[0] + "/" + direct)
 
 
 if __name__ == "__main__":
