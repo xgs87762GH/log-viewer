@@ -57,11 +57,8 @@ def _parse_log_url(url):
 
 
 def read_version():
-    try:
-        with open(os.path.join(HERE, 'VERSION'), encoding='utf-8') as f:
-            return f.read().strip() or '1.6.0'
-    except Exception:
-        return '1.6.0'
+    """与 updater / manage 共用同一实现（utf-8-sig 兼容 BOM，缺失时回落 0.0.0）。"""
+    return updater.read_version(HERE)
 
 
 APP_VERSION = read_version()
@@ -74,15 +71,33 @@ STARTED_AT = time.time()
 _LOGINDEX_OPENER = urllib.request.build_opener(urllib.request.ProxyHandler({}))
 
 
-def _json_body(handler):
-    length = int(handler.headers.get('Content-Length') or 0)
-    if length <= 0:
+class BadRequestBody(ValueError):
+    """请求体缺失/过大/不是合法 JSON 对象。"""
+
+
+MAX_JSON_BODY = 256 * 1024
+
+
+def _json_body(handler, max_bytes=MAX_JSON_BODY):
+    """读取并校验 JSON 对象请求体；不合法时抛 BadRequestBody 由调用方返回 400。"""
+    try:
+        length = int(handler.headers.get('Content-Length') or 0)
+    except (TypeError, ValueError) as e:
+        raise BadRequestBody('无效的 Content-Length') from e
+    if length < 0:
+        raise BadRequestBody('无效的 Content-Length')
+    if length == 0:
         return {}
+    if length > max_bytes:
+        raise BadRequestBody('请求体过大')
     raw = handler.rfile.read(length)
     try:
-        return json.loads(raw.decode('utf-8') or '{}')
-    except Exception:
-        return {}
+        data = json.loads(raw.decode('utf-8-sig') or '{}')
+    except Exception as e:
+        raise BadRequestBody('请求体不是合法 JSON') from e
+    if not isinstance(data, dict):
+        raise BadRequestBody('请求体必须是 JSON 对象')
+    return data
 
 
 def _client_ip(handler):
@@ -282,7 +297,9 @@ class Handler(http.server.SimpleHTTPRequestHandler):
         if length <= 0 or length > MAX_CONFIG_BODY:
             self.json_err(400, '配置内容为空或超过 1MB')
             return
-        body = _json_body(self)
+        body = self._read_body(MAX_CONFIG_BODY)
+        if body is None:
+            return
         try:
             result = CONFIG_STORE.import_payload(
                 body, access_store.load_access_config())
@@ -397,6 +414,7 @@ class Handler(http.server.SimpleHTTPRequestHandler):
 
         user = params.get('user', [DEFAULT_USER])[0]
         passwd = params.get('pass', [DEFAULT_PASS])[0]
+        noauth = params.get('noauth', ['0'])[0] in ('1', 'true', 'yes')
         tail = params.get('tail', [None])[0]
         tail_bytes = int(tail) if tail and tail.isdigit() else None
 
@@ -412,7 +430,7 @@ class Handler(http.server.SimpleHTTPRequestHandler):
 
         try:
             req = urllib.request.Request(url)
-            if user:
+            if user and not noauth:
                 cred = base64.b64encode('{}:{}'.format(user, passwd).encode()).decode()
                 req.add_header('Authorization', 'Basic {}'.format(cred))
 
@@ -579,6 +597,14 @@ class Handler(http.server.SimpleHTTPRequestHandler):
 
     # ── access / presence ─────────────────────────────────
 
+    def _read_body(self, max_bytes=MAX_JSON_BODY):
+        """读取 JSON 请求体；解析失败直接回 400 并返回 None。"""
+        try:
+            return _json_body(self, max_bytes)
+        except BadRequestBody as e:
+            self.json_err(400, str(e))
+            return None
+
     def _require_stats_ip(self):
         ip = _client_ip(self)
         if not access_store.client_ip_allowed(ip):
@@ -595,7 +621,9 @@ class Handler(http.server.SimpleHTTPRequestHandler):
         })
 
     def handle_access_hello(self):
-        body = _json_body(self)
+        body = self._read_body()
+        if body is None:
+            return
         ip = _client_ip(self)
         ua = self.headers.get('User-Agent') or body.get('ua') or ''
         sid = body.get('sid') or None
@@ -604,7 +632,9 @@ class Handler(http.server.SimpleHTTPRequestHandler):
         self.json_ok(data)
 
     def handle_access_ping(self):
-        body = _json_body(self)
+        body = self._read_body()
+        if body is None:
+            return
         sid = body.get('sid')
         if not sid:
             self.json_err(400, 'Missing sid')
@@ -613,7 +643,9 @@ class Handler(http.server.SimpleHTTPRequestHandler):
         self.json_ok(access_store.ping(sid, ip))
 
     def handle_access_event(self):
-        body = _json_body(self)
+        body = self._read_body()
+        if body is None:
+            return
         action = body.get('action')
         if not action:
             self.json_err(400, 'Missing action')

@@ -59,7 +59,6 @@ import { useSettings } from './useSettings'
 
 const state = reactive({
   config: null,
-  loading: false,
   error: null,
   /** @type {Record<string, object|null>} */
   levelsCache: {},
@@ -75,7 +74,6 @@ onStoreInvalidate((keys = []) => {
 
 /** 进行中的网络/编排任务：key → { promise, controller, subscribers } */
 const inflight = new Map()
-let activeLogRequests = 0
 let configTask = null
 
 const envs = computed(() => state.config?.environments ?? {})
@@ -136,20 +134,30 @@ function attachInflight(task, signal) {
   return { promise: cancelled ? Promise.race([task.promise, cancelled]) : task.promise, release }
 }
 
+async function fetchConfig() {
+  const data = await requestJson('/config/logs.json', {
+    timeoutMs: CONFIG_TIMEOUT_MS,
+    cache: 'no-store',
+  })
+  if (!data || typeof data !== 'object' || Array.isArray(data)) {
+    throw new Error('配置格式不正确')
+  }
+  return data
+}
+
 async function loadConfig() {
   if (state.config) return state.config
   if (configTask) return configTask
   configTask = (async () => {
     try {
-      state.config = await requestJson('/config/logs.json', {
-        timeoutMs: CONFIG_TIMEOUT_MS,
-        cache: 'no-store',
-      })
+      state.config = await fetchConfig()
+      state.error = null
       return state.config
     } catch (e) {
       state.error = '加载配置失败: ' + e.message
       console.error('Failed to load config:', e)
-      state.config = { baseUrl: '', environments: {} }
+      // 仅首次加载失败给空兜底，保留错误信息供界面提示
+      state.config ??= { baseUrl: '', environments: {} }
       return state.config
     } finally {
       configTask = null
@@ -158,13 +166,23 @@ async function loadConfig() {
   return configTask
 }
 
-/** 服务端配置写入后强制重取，清空内存级别缓存；持久化索引保留（按 host|app 键隔离） */
+/**
+ * 服务端配置写入后强制重取，清空内存级别缓存；持久化索引保留（按 host|app 键隔离）。
+ * 只有新配置成功拉到才替换 state.config：拉取失败时保留旧配置，避免界面被清空。
+ */
 async function reloadConfig() {
-  state.config = null
   state.error = null
   configTask = null
-  state.levelsCache = {}
-  return loadConfig()
+  try {
+    const next = await fetchConfig()
+    state.config = next
+    state.levelsCache = {}
+    return next
+  } catch (e) {
+    state.error = '重载配置失败: ' + e.message
+    console.error('Failed to reload config:', e)
+    return state.config
+  }
 }
 
 function getServices(env) {
@@ -190,7 +208,7 @@ function guessActiveFileName(host, app, level, envKey) {
   return formatActiveName(app, level, getLogFileRule(host, app, envKey))
 }
 
-/** 定位服务项（用于 baseUrl / urlStyle 等覆盖） */
+/** 定位服务项（用于 logFile 与下载展示名） */
 function findService(host, app, envKey) {
   const cfg = state.config || {}
   const envs = cfg.environments || {}
@@ -205,19 +223,14 @@ function findService(host, app, envKey) {
 }
 
 /**
- * 解析服务最终 baseUrl。
- * urlStyle: "host-app"（默认）→ {base}/{host}/{app}/
- *           "app"            → {base}/{app}/  （如独立 :5900 容器日志根）
+ * 日志 URL 前缀：统一使用顶层 baseUrl，按 {base}/{host}/{app} 拼接。
+ * 不再支持服务级地址覆盖或路径风格开关。
  */
 function resolveServiceUrlParts(host, app, envKey) {
   const svc = findService(host, app, envKey)
-  const base = String(svc?.baseUrl || state.config?.baseUrl || '').replace(/\/$/, '')
-  const style = svc?.urlStyle === 'app' ? 'app' : 'host-app'
-  const prefix =
-    style === 'app'
-      ? (base ? `${base}/${app}` : `/${app}`)
-      : (base ? `${base}/${host}/${app}` : `/${host}/${app}`)
-  return { base, style, prefix, svc }
+  const base = String(state.config?.baseUrl || '').replace(/\/$/, '')
+  const prefix = base ? `${base}/${host}/${app}` : `/${host}/${app}`
+  return { base, prefix, svc }
 }
 
 /** envKey 必填：漏传会静默走 findService 跨环境回退，取错 baseUrl */
@@ -522,7 +535,7 @@ function clearLevelsCache(host, app) {
   removeEntry(key)
 }
 
-async function resolveFallbackLevel(host, app, missingLevel, configLevels, envKey) {
+async function resolveFallbackLevel(host, app, missingLevel, envKey) {
   // 只在「真实探测到的级别」间回退；空目录不得回退到配置全量，否则 INFO↔DEBUG 死循环
   const disc = await discoverLevels(host, app, { force: true, envKey, soft: false })
   const available = disc?.levels?.length ? disc.levels : null
@@ -595,18 +608,20 @@ function takeLastLines(text, maxLines) {
   return lines.length > n ? lines.slice(-n) : lines
 }
 
-/**
- * @param {string} host
- * @param {string} app
- * @param {string} level
- * @param {string} [filename]
- * @param {{ force?: boolean, envKey?: string, signal?: AbortSignal }} [opts]
- */
-async function fetchLog(host, app, level, filename, { force = false, envKey, signal } = {}) {
+async function fetchLogText({
+  url,
+  envKey,
+  host,
+  app,
+  level,
+  name,
+  force = false,
+  signal,
+  noauth = false,
+  missingMessage = '',
+}) {
   const { maxLines, tailMB, tailBytes } = useSettings().getFetchLimits()
-  const url = buildLogUrl(host, app, level, filename, envKey)
-  const name = url.split('/').pop() || ''
-  const cacheKey = logCacheKey(host, app, level, filename || name, maxLines, tailMB, envKey)
+  const cacheKey = logCacheKey(host, app, level, name, maxLines, tailMB, envKey)
 
   if (!force) {
     const hit = readLogCache(cacheKey)
@@ -618,12 +633,11 @@ async function fetchLog(host, app, level, filename, { force = false, envKey, sig
     throw err
   }
 
-  activeLogRequests += 1
-  state.loading = true
   state.error = null
   try {
     const task = trackInflight(`log:${cacheKey}`, async (taskSignal) => {
       const params = new URLSearchParams({ url, tail: String(tailBytes) })
+      if (noauth) params.set('noauth', '1')
       // 尾部越大超时越长：按每 MB 约 3s 估算，至少 45s，最长 10 分钟
       const timeoutMs = Math.min(
         600_000,
@@ -637,7 +651,9 @@ async function fetchLog(host, app, level, filename, { force = false, envKey, sig
         if (!res.ok) {
           // 404 文案被 LogViewer 的级别回退逻辑匹配，勿改
           if (res.status === 404) {
-            throw new Error(`${level} 级别日志文件不存在（服务器无 ${name}）`)
+            throw new Error(
+              missingMessage || `${level} 级别日志文件不存在（服务器无 ${name}）`,
+            )
           }
           await throwHttpError(res)
         }
@@ -694,10 +710,44 @@ async function fetchLog(host, app, level, filename, { force = false, envKey, sig
     }
     state.error = e.message
     throw e
-  } finally {
-    activeLogRequests -= 1
-    state.loading = activeLogRequests > 0
   }
+}
+
+/**
+ * @param {string} host
+ * @param {string} app
+ * @param {string} level
+ * @param {string} [filename]
+ * @param {{ force?: boolean, envKey?: string, signal?: AbortSignal }} [opts]
+ */
+async function fetchLog(host, app, level, filename, { force = false, envKey, signal } = {}) {
+  const url = buildLogUrl(host, app, level, filename, envKey)
+  const name = url.split('/').pop() || ''
+  return fetchLogText({ url, envKey, host, app, level, name, force, signal })
+}
+
+/**
+ * 拉取环境 mro 特殊日志直链：单 URL、无目录探测 / 级别 / 归档概念，直接按尾部读取。
+ * 只在用户打开或刷新时请求一次，不轮询；请求不带 LogIndex Basic 凭据。
+ */
+async function fetchMroLog(envKey, mro, { force = false, signal } = {}) {
+  requireEnvKey(envKey, 'fetchMroLog')
+  const url = String(mro?.url || '').trim()
+  if (!/^https?:\/\//i.test(url)) throw new Error('MRO 日志地址无效')
+  const label = String(mro?.label || 'MRO').trim() || 'MRO'
+  const name = `${label}.log`
+  return fetchLogText({
+    url,
+    envKey,
+    host: 'mro',
+    app: url,
+    level: label,
+    name,
+    force,
+    signal,
+    noauth: true,
+    missingMessage: `MRO 日志不存在（${label}）`,
+  })
 }
 
 const instance = Object.assign(state, {
@@ -715,6 +765,7 @@ const instance = Object.assign(state, {
   buildDirUrl,
   buildDownloadUrl,
   fetchLog,
+  fetchMroLog,
   downloadLogFile,
   discoverLevels,
   discoverEnvLevels,

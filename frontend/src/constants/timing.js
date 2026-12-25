@@ -14,8 +14,9 @@ export const LOG_TIMEOUT_MS = 45_000
 export const LOG_CACHE_TTL_MS = 60_000
 export const LOG_CACHE_MAX_ENTRIES = 12
 
-/** 版本检查：后端统一访问 GitHub Release，前端 1 小时内复用缓存 */
+/** 版本检查：后端统一访问 GitHub Release，前端 1 小时内复用缓存；页面常驻时每 24 小时复查一次 */
 export const VERSION_CHECK_TTL_MS = 60 * 60 * 1000
+export const VERSION_CHECK_INTERVAL_MS = 24 * 60 * 60 * 1000
 export const VERSION_CHECK_TIMEOUT_MS = 20_000
 /** 自更新状态轮询间隔 */
 export const UPDATE_STATUS_POLL_MS = 1000

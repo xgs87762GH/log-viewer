@@ -86,10 +86,6 @@ def validate_logs_config(obj):
                 levels = svc["levels"]
                 if not isinstance(levels, list) or not all(_is_str(x) for x in levels):
                     raise ConfigError("{}的 levels 必须是非空字符串数组".format(where))
-            if "baseUrl" in svc and not isinstance(svc["baseUrl"], str):
-                raise ConfigError("{}的 baseUrl 必须是字符串".format(where))
-            if "urlStyle" in svc and svc["urlStyle"] not in ("host-app", "app"):
-                raise ConfigError("{}的 urlStyle 只能是 host-app 或 app".format(where))
             if "logFile" in svc and not isinstance(svc["logFile"], (dict, str)):
                 raise ConfigError("{}的 logFile 必须是对象或预设名".format(where))
     return obj

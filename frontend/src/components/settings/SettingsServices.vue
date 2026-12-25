@@ -48,7 +48,7 @@
             <span class="svc-env-icon" aria-hidden="true">{{ env.icon || '📁' }}</span>
             <span class="svc-env-text">
               <strong>{{ env.label }}</strong>
-              <small>{{ env.key }} · {{ env.services.length }} 个服务</small>
+              <small>{{ env.key }} · {{ env.services.length }} 个服务<template v-if="env.mro.length"> · {{ env.mro.length }} 条 MRO 直链</template></small>
             </span>
           </button>
           <div class="svc-env-ops">
@@ -128,6 +128,41 @@
       </div>
     </section>
 
+    <section v-if="currentEnv && currentEnv.mro.length" class="svc-block svc-mro">
+      <header class="svc-head">
+        <div>
+          <h3>MRO 直链</h3>
+          <span>{{ currentEnv.label }} · {{ currentEnv.mro.length }} 条特殊日志直链</span>
+        </div>
+      </header>
+      <p class="svc-hint svc-mro-hint">只读展示：来自 <code>config/logs.json</code> 环境的 <code>mro</code> 字段，编辑或删除服务时会原样保留；新增环境暂不提供配置。点击可在日志窗口查看内容。</p>
+      <div class="svc-mro-list">
+        <div
+          v-for="(item, idx) in currentEnv.mro"
+          :key="idx"
+          class="svc-mro-item"
+        >
+          <button
+            type="button"
+            class="svc-mro-main"
+            :title="`在日志窗口查看 ${item.label}`"
+            @click="openMro(idx)"
+          >
+            <strong>{{ item.label || '未命名' }}</strong>
+            <span>{{ item.url }}</span>
+          </button>
+          <a
+            class="svc-mro-jump"
+            :href="item.url"
+            target="_blank"
+            rel="noopener noreferrer"
+            :aria-label="`新标签打开 ${item.label || 'MRO'}`"
+            title="新标签打开原地址"
+          >↗</a>
+        </div>
+      </div>
+    </section>
+
     <section class="svc-block svc-services">
       <header class="svc-head">
         <div>
@@ -146,7 +181,7 @@
       </header>
 
       <div v-if="!currentEnv" class="svc-empty">选择上方环境后查看和管理服务</div>
-      <div v-else-if="!currentEnv.services.length && !serviceForm" class="svc-empty">该环境下还没有服务</div>
+      <div v-else-if="!currentEnv.services.length" class="svc-empty">该环境下还没有服务</div>
       <div v-else class="svc-list">
         <article v-for="(svc, idx) in currentEnv.services" :key="idx" class="svc-item">
           <div class="svc-item-main">
@@ -154,8 +189,6 @@
             <small>app: {{ svc.app }} · host: {{ hostText(svc) }}</small>
             <div class="svc-tags">
               <span v-for="lv in serviceLevels(svc)" :key="lv" class="ui-chip">{{ lv }}</span>
-              <span v-if="svc.baseUrl" class="ui-chip ui-chip--accent">{{ svc.baseUrl }}</span>
-              <span v-if="svc.urlStyle === 'app'" class="ui-chip">仅应用路径</span>
               <span v-if="svc.logFile" class="ui-chip">自定义文件规则</span>
             </div>
           </div>
@@ -171,141 +204,140 @@
       </div>
     </section>
 
-    <section v-if="serviceForm" class="svc-form ui-surface">
-      <header class="svc-form-head">
-        <h4>{{ serviceForm.index >= 0 ? `编辑服务 · ${currentEnv?.label || ''}` : `添加服务 · ${currentEnv?.label || ''}` }}</h4>
-        <el-button link :disabled="admin.saving" @click="serviceForm = null">取消</el-button>
-      </header>
-      <div class="svc-grid">
-        <label class="svc-field">
-          <span>服务展示名称 *</span>
-          <input
-            v-model="serviceForm.module"
-            type="text"
-            maxlength="80"
-            placeholder="如 订单服务"
-            aria-label="服务展示名称"
-            :disabled="admin.saving"
-            @input="serviceForm.errors.module = ''"
-          />
-          <small v-if="serviceForm.errors.module" class="svc-err">{{ serviceForm.errors.module }}</small>
-        </label>
-        <label class="svc-field">
-          <span>应用标识（app）*</span>
-          <input
-            v-model="serviceForm.app"
-            type="text"
-            maxlength="128"
-            placeholder="如 demo-app 或 cloud-base/auth"
-            aria-label="应用标识"
-            :disabled="admin.saving"
-            @input="serviceForm.errors.app = ''"
-          />
-          <small v-if="serviceForm.errors.app" class="svc-err">{{ serviceForm.errors.app }}</small>
-        </label>
-        <label class="svc-field">
-          <span>主机（host）*</span>
-          <input
-            v-model="serviceForm.host"
-            type="text"
-            maxlength="128"
-            placeholder="如 10.106.13.11"
-            aria-label="主机"
-            :disabled="admin.saving"
-            @input="serviceForm.errors.host = ''"
-          />
-          <small v-if="serviceForm.errors.host" class="svc-err">{{ serviceForm.errors.host }}</small>
-        </label>
-        <label class="svc-field">
-          <span>额外主机（多实例，可选）</span>
-          <textarea
-            v-model="serviceForm.extraHosts"
-            rows="2"
-            placeholder="每行一个或逗号分隔，如 10.106.13.12,10.106.13.13"
-            aria-label="额外主机"
-            :disabled="admin.saving"
-            @input="serviceForm.errors.hosts = ''"
-          ></textarea>
-          <small v-if="serviceForm.errors.hosts" class="svc-err">{{ serviceForm.errors.hosts }}</small>
-          <small v-else class="svc-hint">主机会自动排在第一位，无需重复填写</small>
-        </label>
-      </div>
-
-      <div class="svc-field">
-        <span>日志级别 *</span>
-        <div class="svc-levels">
-          <label v-for="lv in LOG_LEVELS" :key="lv" class="svc-check">
-            <input v-model="serviceForm.levels" type="checkbox" :value="lv" :disabled="admin.saving" />
-            <span>{{ lv }}</span>
-          </label>
+    <el-dialog
+      :model-value="Boolean(serviceForm)"
+      width="min(720px, 94vw)"
+      top="6vh"
+      append-to-body
+      destroy-on-close
+      :close-on-click-modal="!admin.saving"
+      :close-on-press-escape="!admin.saving"
+      :show-close="!admin.saving"
+      @update:model-value="onServiceDialogToggle"
+    >
+      <template #header>
+        <div class="svc-dialog-title">
+          <h4>{{ serviceForm?.index >= 0 ? '编辑服务' : '添加服务' }}</h4>
+          <span v-if="currentEnv">{{ currentEnv.label }} · {{ currentEnv.key }}</span>
         </div>
-        <small v-if="serviceForm.errors.levels" class="svc-err">{{ serviceForm.errors.levels }}</small>
-      </div>
+      </template>
 
-      <div class="svc-grid">
-        <label class="svc-field">
-          <span>服务地址覆盖（baseUrl，可选）</span>
-          <input
-            v-model="serviceForm.baseUrl"
-            type="text"
-            maxlength="300"
-            placeholder="留空跟随全局 baseUrl，如 http://10.106.13.70:5900"
-            aria-label="服务地址覆盖"
-            :disabled="admin.saving"
-            @input="serviceForm.errors.baseUrl = ''"
-          />
-          <small v-if="serviceForm.errors.baseUrl" class="svc-err">{{ serviceForm.errors.baseUrl }}</small>
-        </label>
-        <label class="svc-field">
-          <span>URL 路径风格</span>
-          <select v-model="serviceForm.urlStyle" aria-label="URL 路径风格" :disabled="admin.saving">
-            <option v-for="opt in URL_STYLE_OPTIONS" :key="opt.value" :value="opt.value">
-              {{ opt.label }}
-            </option>
-          </select>
-        </label>
-      </div>
-
-      <details class="svc-advanced">
-        <summary>日志文件命名规则（高级，留空跟随环境 / 全局配置）</summary>
+      <div v-if="serviceForm" class="svc-dialog-body">
         <div class="svc-grid">
           <label class="svc-field">
-            <span>活跃文件规则</span>
+            <span>服务展示名称 *</span>
             <input
-              v-model="serviceForm.logFileActive"
+              v-model="serviceForm.module"
               type="text"
-              maxlength="200"
-              placeholder="如 {level}.log"
-              aria-label="活跃文件规则"
+              maxlength="80"
+              placeholder="如 订单服务"
+              aria-label="服务展示名称"
               :disabled="admin.saving"
-              @input="serviceForm.errors.logFileActive = ''"
+              @input="serviceForm.errors.module = ''"
             />
-            <small v-if="serviceForm.errors.logFileActive" class="svc-err">{{ serviceForm.errors.logFileActive }}</small>
+            <small v-if="serviceForm.errors.module" class="svc-err">{{ serviceForm.errors.module }}</small>
           </label>
           <label class="svc-field">
-            <span>归档文件规则</span>
+            <span>应用标识（app）*</span>
             <input
-              v-model="serviceForm.logFileArchive"
+              v-model="serviceForm.app"
               type="text"
-              maxlength="200"
-              placeholder="如 {level}.{date}.log"
-              aria-label="归档文件规则"
+              maxlength="128"
+              placeholder="如 demo-app 或 cloud-base/auth"
+              aria-label="应用标识"
               :disabled="admin.saving"
-              @input="serviceForm.errors.logFileArchive = ''"
+              @input="serviceForm.errors.app = ''"
             />
-            <small v-if="serviceForm.errors.logFileArchive" class="svc-err">{{ serviceForm.errors.logFileArchive }}</small>
+            <small v-if="serviceForm.errors.app" class="svc-err">{{ serviceForm.errors.app }}</small>
+          </label>
+          <label class="svc-field">
+            <span>主机（host）*</span>
+            <input
+              v-model="serviceForm.host"
+              type="text"
+              maxlength="128"
+              placeholder="如 10.106.13.11"
+              aria-label="主机"
+              :disabled="admin.saving"
+              @input="serviceForm.errors.host = ''"
+            />
+            <small v-if="serviceForm.errors.host" class="svc-err">{{ serviceForm.errors.host }}</small>
+          </label>
+          <label class="svc-field">
+            <span>额外主机（多实例，可选）</span>
+            <textarea
+              v-model="serviceForm.extraHosts"
+              rows="2"
+              placeholder="每行一个或逗号分隔，如 10.106.13.12,10.106.13.13"
+              aria-label="额外主机"
+              :disabled="admin.saving"
+              @input="serviceForm.errors.hosts = ''"
+            ></textarea>
+            <small v-if="serviceForm.errors.hosts" class="svc-err">{{ serviceForm.errors.hosts }}</small>
+            <small v-else class="svc-hint">主机会自动排在第一位，无需重复填写</small>
           </label>
         </div>
-      </details>
 
-      <p v-if="serviceForm.errors.form" class="svc-err">{{ serviceForm.errors.form }}</p>
-      <div class="svc-actions">
-        <el-button type="primary" :loading="admin.saving" :disabled="admin.saving" @click="saveService">
-          {{ serviceForm.index >= 0 ? '保存服务' : '添加服务' }}
-        </el-button>
-        <el-button :disabled="admin.saving" @click="serviceForm = null">取消</el-button>
+        <div class="svc-field">
+          <span>日志级别 *</span>
+          <div class="svc-levels">
+            <label v-for="lv in LOG_LEVELS" :key="lv" class="svc-check">
+              <input v-model="serviceForm.levels" type="checkbox" :value="lv" :disabled="admin.saving" />
+              <span>{{ lv }}</span>
+            </label>
+          </div>
+          <small v-if="serviceForm.errors.levels" class="svc-err">{{ serviceForm.errors.levels }}</small>
+        </div>
+
+        <details class="svc-advanced">
+          <summary>日志文件命名规则（高级，留空跟随环境 / 全局配置）</summary>
+          <div class="svc-grid">
+            <label class="svc-field">
+              <span>活跃文件规则</span>
+              <input
+                v-model="serviceForm.logFileActive"
+                type="text"
+                maxlength="200"
+                placeholder="如 {level}.log"
+                aria-label="活跃文件规则"
+                :disabled="admin.saving"
+                @input="serviceForm.errors.logFileActive = ''"
+              />
+              <small v-if="serviceForm.errors.logFileActive" class="svc-err">{{ serviceForm.errors.logFileActive }}</small>
+            </label>
+            <label class="svc-field">
+              <span>归档文件规则</span>
+              <input
+                v-model="serviceForm.logFileArchive"
+                type="text"
+                maxlength="200"
+                placeholder="如 {level}.{date}.log"
+                aria-label="归档文件规则"
+                :disabled="admin.saving"
+                @input="serviceForm.errors.logFileArchive = ''"
+              />
+              <small v-if="serviceForm.errors.logFileArchive" class="svc-err">{{ serviceForm.errors.logFileArchive }}</small>
+            </label>
+          </div>
+        </details>
+
+        <p v-if="serviceForm.errors.form" class="svc-err">{{ serviceForm.errors.form }}</p>
       </div>
-    </section>
+
+      <template #footer>
+        <div class="svc-dialog-footer">
+          <el-button :disabled="admin.saving" @click="closeServiceDialog">取消</el-button>
+          <el-button
+            type="primary"
+            :loading="admin.saving"
+            :disabled="admin.saving || !serviceForm"
+            @click="saveService"
+          >
+            {{ serviceForm?.index >= 0 ? '保存服务' : '添加服务' }}
+          </el-button>
+        </div>
+      </template>
+    </el-dialog>
   </div>
 </template>
 
@@ -316,11 +348,11 @@
  */
 import { computed, onActivated, onMounted, ref, watch } from 'vue'
 import { useLogsConfigAdmin } from '../../composables/useLogsConfigAdmin'
+import { useNavigation } from '../../composables/useNavigation'
 import { useToast } from '../../composables/useToast'
 import { LOG_LEVELS } from '../../constants/logLevels'
 import { getServiceHosts } from '../../utils/serviceHosts'
 import {
-  URL_STYLE_OPTIONS,
   applyEnvironment,
   applyService,
   countConfig,
@@ -332,6 +364,7 @@ import {
 } from '../../utils/logsConfig'
 
 const admin = useLogsConfigAdmin()
+const nav = useNavigation()
 const toast = useToast()
 
 const selectedEnvKey = ref('')
@@ -378,6 +411,11 @@ function selectEnv(key) {
   pendingDelete.value = null
 }
 
+function openMro(idx) {
+  if (!currentEnv.value) return
+  nav.openMro(idx, currentEnv.value.key)
+}
+
 function startAddEnv() {
   pendingDelete.value = null
   envForm.value = { originalKey: '', key: '', label: '', icon: '', errors: {} }
@@ -412,6 +450,15 @@ function startEditService(idx) {
     ...makeServiceDraft(admin.config, currentEnv.value.key, idx),
     errors: {},
   }
+}
+
+function closeServiceDialog() {
+  if (admin.saving) return
+  serviceForm.value = null
+}
+
+function onServiceDialogToggle(open) {
+  if (!open) closeServiceDialog()
 }
 
 function askDeleteService(idx) {
@@ -515,6 +562,33 @@ onActivated(() => {
 .svc-head { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-3); margin-bottom: var(--sp-3) }
 .svc-head h3 { margin: 0; font-size: var(--fs-md); color: var(--t1) }
 .svc-head span { display: block; margin-top: 2px; color: var(--t3); font-size: var(--fs-xs) }
+.svc-mro-hint { margin: 0 0 var(--sp-3); }
+.svc-mro-hint code { padding: 1px 5px; border-radius: 4px; background: var(--s2); color: var(--t1); font-size: var(--fs-xs) }
+.svc-mro-list { display: flex; flex-direction: column; gap: var(--sp-2) }
+.svc-mro-item {
+  display: flex; align-items: stretch; gap: var(--sp-2);
+  border: 1px solid var(--bd); border-radius: var(--r-sm); background: var(--s2);
+  overflow: hidden;
+}
+.svc-mro-main {
+  flex: 1; min-width: 0;
+  display: flex; align-items: center; justify-content: space-between; gap: var(--sp-3);
+  padding: var(--sp-3);
+  border: 0; background: transparent; color: inherit; font-family: inherit;
+  text-align: left; cursor: pointer;
+}
+.svc-mro-main strong { color: var(--t1); font-size: var(--fs-sm); flex-shrink: 0 }
+.svc-mro-main span { color: var(--t3); font-size: var(--fs-xs); word-break: break-all; text-align: right }
+.svc-mro-item:hover { border-color: var(--ac) }
+.svc-mro-jump {
+  flex: none; width: 38px; display: grid; place-items: center;
+  border-left: 1px solid var(--bd); color: var(--t3); text-decoration: none; font-size: 12px;
+}
+.svc-mro-jump:hover { color: var(--ac); background: var(--surf-hover) }
+@media (max-width: 900px) {
+  .svc-mro-main { flex-direction: column; align-items: flex-start; gap: 4px }
+  .svc-mro-main span { text-align: left }
+}
 .svc-empty { padding: var(--sp-4); color: var(--t3); font-size: var(--fs-sm); text-align: center }
 .svc-env-list { display: flex; flex-wrap: wrap; gap: var(--sp-2) }
 .svc-env {
@@ -545,20 +619,25 @@ onActivated(() => {
 .svc-form { display: flex; flex-direction: column; gap: var(--sp-3); padding: var(--sp-4); border-radius: var(--r) }
 .svc-form-head { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-3) }
 .svc-form-head h4 { margin: 0; color: var(--t1); font-size: var(--fs-md) }
+.svc-dialog-title { display: flex; align-items: baseline; gap: var(--sp-2); flex-wrap: wrap }
+.svc-dialog-title h4 { margin: 0; color: var(--t1); font-size: var(--fs-md) }
+.svc-dialog-title span { color: var(--t3); font-size: var(--fs-xs) }
+.svc-dialog-body { display: flex; flex-direction: column; gap: var(--sp-3); max-height: min(70vh, 640px); overflow-y: auto; padding-right: 4px }
+.svc-dialog-footer { display: flex; justify-content: flex-end; gap: var(--sp-2) }
 .svc-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: var(--sp-3) }
 .svc-field { display: flex; flex-direction: column; gap: 6px; min-width: 0 }
 .svc-field--short { max-width: 180px }
 .svc-field > span { color: var(--t2); font-size: var(--fs-xs); font-weight: 600 }
-.svc-field input, .svc-field textarea, .svc-field select {
+.svc-field input, .svc-field textarea {
   width: 100%; box-sizing: border-box; padding: 8px 10px;
   border: 1px solid var(--bd); border-radius: var(--r-sm);
   background: var(--s2); color: var(--t1); font-family: inherit; font-size: var(--fs-sm);
 }
 .svc-field textarea { resize: vertical; min-height: 54px }
-.svc-field input:focus, .svc-field textarea:focus, .svc-field select:focus {
+.svc-field input:focus, .svc-field textarea:focus {
   outline: 2px solid color-mix(in srgb, var(--ac) 45%, transparent); outline-offset: 1px;
 }
-.svc-field input:disabled, .svc-field textarea:disabled, .svc-field select:disabled { opacity: .6 }
+.svc-field input:disabled, .svc-field textarea:disabled { opacity: .6 }
 .svc-hint { color: var(--t3); font-size: var(--fs-xs); line-height: 1.5 }
 .svc-err { color: var(--err); font-size: var(--fs-xs); line-height: 1.5 }
 .svc-levels { display: flex; flex-wrap: wrap; gap: var(--sp-2) }

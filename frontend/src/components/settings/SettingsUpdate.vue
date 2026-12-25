@@ -109,6 +109,7 @@ const pollDown = ref(false)
 let pollTimer = 0
 let pollStartedAt = 0
 let alive = true
+let booted = false
 const POLL_MAX_MS = 5 * 60 * 1000
 
 const serverVersion = computed(() => status.value.currentVersion || '')
@@ -254,6 +255,9 @@ function reloadPage() {
 }
 
 async function boot() {
+  // keep-alive 首次挂载会同时触发 mounted 与 activated：用 booted 防抖，只初始化一次
+  if (booted) return
+  booted = true
   alive = true
   update.check()
   const ok = await refreshStatus()
@@ -264,10 +268,12 @@ onMounted(boot)
 onActivated(boot)
 onDeactivated(() => {
   alive = false
+  booted = false
   stopPolling()
 })
 onBeforeUnmount(() => {
   alive = false
+  booted = false
   stopPolling()
 })
 </script>

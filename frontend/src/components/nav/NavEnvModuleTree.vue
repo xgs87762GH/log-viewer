@@ -95,6 +95,39 @@
         <p v-if="!listRows.length" class="empty">没有匹配的模块，换个关键词或清空搜索。</p>
       </section>
     </el-scrollbar>
+
+    <section v-if="nav.mro.length" class="mro-dock">
+      <div class="mro-dock-hd">MRO 直链 · {{ nav.mro.length }}</div>
+      <div class="mro-list">
+        <div
+          v-for="(item, idx) in nav.mro"
+          :key="item.label"
+          class="mro-item"
+          :class="{ on: nav.view === 'viewer' && nav.mroIndex === idx }"
+        >
+          <button
+            type="button"
+            class="mro-link"
+            :title="`在日志窗口查看 ${item.label}`"
+            @click="nav.openMro(idx, nav.env)"
+          >
+            <el-icon class="mro-icon"><Link /></el-icon>
+            <span class="mro-text">
+              <span class="mro-label">{{ item.label }}</span>
+              <span class="mro-url">{{ item.url }}</span>
+            </span>
+          </button>
+          <a
+            class="mro-jump"
+            :href="item.url"
+            target="_blank"
+            rel="noopener noreferrer"
+            :aria-label="`新标签打开 ${item.label}`"
+            title="新标签打开原地址"
+          >↗</a>
+        </div>
+      </div>
+    </section>
   </div>
 </template>
 
@@ -104,7 +137,7 @@
  * 收藏与最近的规则在 utils/navPrefs，状态在 useNavPrefs，本组件只负责渲染与本地交互。
  */
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
-import { Search } from '@element-plus/icons-vue'
+import { Link, Search } from '@element-plus/icons-vue'
 import { useLogs } from '../../composables/useLogs'
 import { useNavigation } from '../../composables/useNavigation'
 import { useNavPrefs } from '../../composables/useNavPrefs'
@@ -283,4 +316,44 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onGlobalKey))
   color: var(--t3);
   line-height: 1.6;
 }
+.mro-dock {
+  flex: none;
+  padding: 8px 2px 6px;
+  border-top: 1px solid var(--bd);
+}
+.mro-dock-hd {
+  padding: 0 4px 6px;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: .08em;
+  color: var(--t3);
+}
+.mro-list { display: flex; flex-direction: column; gap: 4px; padding: 0 2px }
+.mro-item {
+  display: flex; align-items: stretch; gap: 4px;
+  border: 1px solid var(--bd); border-radius: var(--r-sm);
+  background: var(--s2);
+  transition: border-color var(--dur) var(--ease), background var(--dur) var(--ease);
+}
+.mro-item:hover { border-color: color-mix(in srgb, var(--ac) 45%, var(--bd)); background: var(--surf-hover) }
+.mro-item.on { border-color: var(--ac); box-shadow: inset 2px 0 0 var(--ac) }
+.mro-link {
+  flex: 1; min-width: 0;
+  display: grid; grid-template-columns: auto minmax(0, 1fr);
+  align-items: center; gap: 6px;
+  padding: 7px 8px;
+  border: 0; background: transparent; color: inherit; font-family: inherit;
+  text-align: left; cursor: pointer;
+}
+.mro-text { display: flex; flex-direction: column; gap: 2px; min-width: 0 }
+.mro-icon { color: var(--ac); font-size: 13px }
+.mro-label { color: var(--t1); font-size: 12px; font-weight: 600; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
+.mro-url { color: var(--t3); font-size: 10px; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
+.mro-jump {
+  flex: none; width: 30px;
+  display: grid; place-items: center;
+  border-left: 1px solid var(--bd);
+  color: var(--t3); text-decoration: none; font-size: 12px;
+}
+.mro-jump:hover { color: var(--ac); background: var(--surf-hover) }
 </style>

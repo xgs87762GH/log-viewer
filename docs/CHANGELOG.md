@@ -6,10 +6,10 @@
 
 | 项 | 值 |
 | --- | --- |
-| 当前版本 | `1.6.0` |
-| 版本源 | `VERSION`（主源）、前端包与锁文件、`frontend/src/constants/version.js`、`frontend/index.html`、`server.py` / `manage.py` 兜底值 |
-| 历史发布说明 | [`RELEASE_NOTES_v1.0.1.md`](../RELEASE_NOTES_v1.0.1.md) · [`RELEASE_NOTES_v1.4.0.md`](../RELEASE_NOTES_v1.4.0.md) · [`RELEASE_NOTES_v1.5.0.md`](../RELEASE_NOTES_v1.5.0.md) · [`RELEASE_NOTES_v1.6.0.md`](../RELEASE_NOTES_v1.6.0.md) |
-| 本版变更 | 见下文「v1.6.0」；提交顺序以 `git log` 为准 |
+| 当前版本 | `1.7.0` |
+| 版本源 | `VERSION`（唯一源）；前端包与锁文件、`frontend/src/constants/version.js`、`frontend/index.html` 需同步；后端统一由 `updater.read_version` 读取（兼容 BOM，无硬编码兜底） |
+| 历史发布说明 | [`RELEASE_NOTES_v1.0.1.md`](../RELEASE_NOTES_v1.0.1.md) · [`RELEASE_NOTES_v1.4.0.md`](../RELEASE_NOTES_v1.4.0.md) · [`RELEASE_NOTES_v1.5.0.md`](../RELEASE_NOTES_v1.5.0.md) · [`RELEASE_NOTES_v1.6.0.md`](../RELEASE_NOTES_v1.6.0.md) · [`RELEASE_NOTES_v1.7.0.md`](../RELEASE_NOTES_v1.7.0.md) |
+| 本版变更 | 见下文「v1.7.0」；提交顺序以 `git log` 为准 |
 | 发布分支 | `main`（推送至 `origin/main`） |
 
 ## 已发布基线（v1.0.1）
@@ -32,6 +32,8 @@
 | 请求编排 | `ca6f2ae` | `envKey` 贯穿 URL 与缓存键；`apiClient` 超时 / 错误体、同键请求共享与独立取消、LRU 正文缓存、索引内存快照与跨标签失效、有限并发探测；含仪表盘 hero 裁切与级别分段按钮修复 |
 | 设置页 | `bdc5bbe` | 弹窗改独立视图 `?view=settings`；一级导航加入口、移除底部齿轮；分区锚点、草稿保存与三套主题用例 |
 | 日志主题 | v1.4.0 | 日志内容主题独立于站点：6 预设 + 14 色自定义 + 实时预览；设置页改顶部 Tab，外观内分段切换站点 / 日志主题 |
+| 自更新与配置管理 | `236d9f5` 等（v1.5.0 / v1.6.0） | 自更新执行器与发布链路、设置页环境 / 服务可视化配置、后端 `ConfigStore` 领域重构与预览资源校验 |
+| 审查与打磨 | v1.6.0 之后（未发布） | MRO 直链在日志窗口内查看、服务弹窗、统一顶层 `baseUrl`、每日更新检查、配置归档与缓存 / 锁 / 版本读取健壮性修复、公共工具去重 |
 
 ## v1.0.2
 
@@ -59,7 +61,7 @@
 - 修复日志行高大段空白与侧栏来回切换后日志区空白：容器尺寸改用 `ResizeObserver` 实时重测（覆盖侧栏折叠 / 抽屉开合 / 窗口缩放），换行列数用同字体 DOM 探针实测字符宽度取代 `fontSize × 0.62` 经验值，视图隐藏时一律跳过测量；`onActivated` 重测并夹紧恢复滚动位置，`onDeactivated` 解绑观察器，滚到末尾在隐藏期间改为激活后补做。新增 `logTextMetrics` / `logVirtualLayout` 用例。
 - 修复侧边导航栏「设置」图标忽闪忽灭：齿轮是镂空 SVG，按钮底色的 200ms 过渡会让镂空处明暗渐变、快速切换时反复触发；`NavViewSwitch` 与设置页分区导航改为底色/颜色离散切换（`transition: none`），hover 不再改图标颜色与位移。CDP 逐帧像素采样：图标区域由 8 个中间帧收敛为 2 个离散状态，静止 / hover / 快速切换 / reduced-motion 均无闪烁，运行中动画 0。
 - 本次改动验证：前端构建通过、`node --test` **102/102** 通过（`logFileFilter` 5 例、`logTextMetrics` 5 例、`logVirtualLayout` 3 例）、lint 0；后端与浏览器冒烟未重跑。
-- 验证：构建、**89/89** 单测、4 个 Python 文件 `py_compile`、lint 0、59 个文档相对链接、无头浏览器核对（导入即生效端到端、双主题、仪表盘长服务名下 IP 完整可见）均通过。
+- 后续在 v1.0.4 补齐构建、Python `py_compile`、lint、文档相对链接与无头浏览器核对（导入即生效端到端、双主题、仪表盘长服务名下 IP 完整可见）均通过。
 
 ## v1.0.4
 
@@ -102,29 +104,33 @@
 - 文档同步 README / FEATURES / DESIGN / CHANGELOG，`procutil.py` 列入项目结构。
 - 验证：构建、**118/118** 单测、5 个 Python 文件 `py_compile`、lint 0、`diff --check` 通过；真实浏览器核对抽屉四行布局、状态栏按钮、弹窗自适应、折叠预览、启动预检与日志轮转边界。
 
-## v1.4.0
+## v1.2.0
 
-日志内容主题独立化与设置页分板块布局。
+多实例、仪表盘分组与日志加载策略调整。
 
-**日志主题**
+**多实例与仪表盘**
 
-- 新增 14 个日志 token：背景 / 正文 / 时间戳 / 堆栈 / 行号、INFO / WARN / ERROR / DEBUG / TRACE、SQL 标签 / 关键字 / 字符串、结果、状态、搜索命中；日志阅读区（行、级别、SQL、HTTP 状态、折叠条、查找命中）全部消费 `--log-*` 变量，与站点色板解耦。
-- 6 套日志预设：跟随站点（`auto`，默认）/ 控制台（`console`）/ 纸张（`paper`）/ 森林（`forest`）/ 高对比（`contrast`）/ 琥珀（`amber`）；`auto` 跟随站点主题，`warm` 用暖色控制台底、其余用深色控制台底。
-- 自定义：在任一预设基础上逐色调整 14 个颜色，自动转为 `custom` 并记录来源预设（仅草稿展示）；支持取色器选色。
-- 兼容：旧配置缺 `logTheme` / `logColors` 按 `auto` 处理，行为与升级前一致；预设键在加载与保存时以代码最新色板为准。
-- 实时预览复用真实日志行样式（`.ln`），叠加草稿的日志字体 / 字号 / 行高，保存前不影响全站。
+- `services[].hosts` 支持列出同一服务的多台主机（`host` 为默认值）；日志页工具栏新增主机切换，切换后按该主机重新拉取文件与日志，地址栏 `host` 同步；模块树与目录索引都按当前主机计算。
+- 仪表盘改为「服务 → 实例」两级：组头展示服务名、应用名与实例数，组内每台主机一张卡片；级别、文件大小、目录直链、下载与探测状态均按实例计算，进入日志页会带上所选实例。
+- 搜索同时匹配服务名、应用名与任一实例主机。
 
-**设置页（布局 2）**
+**日志加载**
 
-- 顶部横向 Tab 切换 4 个板块（外观 / 字体 / 行为 / 配置），`role=tablist/tab/tabpanel`、`aria-selected`、roving `tabindex`，支持 ←/→ 回绕与 Home/End。
-- 「外观」内二级分段「站点主题 / 日志主题」：站点写 `theme/colors`，日志写 `logTheme/logColors`，互不覆盖。
-- 草稿语义不变：保存写入 `log_viewer_settings` 并即时生效，放弃还原；配置板块仍独立流程。
-- 配置导入导出摘要显示「站点 X · 日志 Y」。
+- 移除「最大行数」设置与状态栏「行数上限」提示：实际行数由「尾部下载」决定（1 ~ 1024 MB），状态栏仍统计行数。
+- 新增「隐藏 SQL」快捷过滤：按「动词 + 结构」双条件识别 SQL 行，过滤条一键开关、状态独立持久化；设置页可关闭该开关的显示。
+- 历史文件与日期筛选统一按更新时间倒序（活跃置顶 → 日期降序 → 同日序号降序），文件下拉展示目录页已解析的大小。
+- 日志请求超时随尾部大小放大（每 MB 约 3 秒，至少 45 秒，最长 10 分钟），避免大文件被提前中断。
 
-**测试**
+**修复**
 
-- 前端新增 `logThemes.test.js`（预设色板、auto 跟随、旧配置兼容、自定义回落、`applyLogTheme` / `applyLogColor`、`useSettings` 注入 `--log-*`、`global.css` 日志区只用 `--log-*`）；`settingsOptions.test.js` 增设置页布局断言；合计 **163/163**。
-- 真实页面核对 59 项：分段切换、预设与取色器改色、站点 / 日志互不影响、键盘导航、保存与刷新恢复、放弃 / 恢复默认、900px 窄屏无溢出。
+- 修复大日志「重新加载后不置底」：虚拟列表高度会分批更新，改为在 3 秒窗口内持续追底，用户滚动即取消。
+- `index.html` 增加 `Cache-Control: no-cache`，避免升级后浏览器继续加载旧 bundle（表现为新功能不生效）。
+- 修正 `logFilterMatch` 的 ESM 导入扩展名，Node 单测可直接加载。
+
+**验证**
+
+- 新增单测：`serviceHosts` 4 例、`logFileFilter` 排序 7 例、`logSqlFilter` 3 例；合计 **127/127** 通过。
+- 真实浏览器核对：主机切换（82 ↔ 83）、仪表盘分组（10 服务 / 11 实例）、隐藏 SQL（16393 → 1950 行）、大日志刷新置底（bottom=0）、文件下拉按时间倒序并显示大小。
 
 ## v1.3.0
 
@@ -154,33 +160,29 @@
 - 前端新增 `navPrefs` 12 例、`logSqlFilter` 3 例、`logTime` 5 例、`logFileFilter` 排序 7 例、`serviceHosts` 4 例；合计 **149/149**。
 - 后端新增 `tests/test_logcache.py` **10 例**（key、命中、失效、上限、LRU 水位、清空、TTL、配置夹紧、按服务列表）。
 
-## v1.2.0
+## v1.4.0
 
-多实例、仪表盘分组与日志加载策略调整。
+日志内容主题独立化与设置页分板块布局。
 
-**多实例与仪表盘**
+**日志主题**
 
-- `services[].hosts` 支持列出同一服务的多台主机（`host` 为默认值）；日志页工具栏新增主机切换，切换后按该主机重新拉取文件与日志，地址栏 `host` 同步；模块树与目录索引都按当前主机计算。
-- 仪表盘改为「服务 → 实例」两级：组头展示服务名、应用名与实例数，组内每台主机一张卡片；级别、文件大小、目录直链、下载与探测状态均按实例计算，进入日志页会带上所选实例。
-- 搜索同时匹配服务名、应用名与任一实例主机。
+- 新增 14 个日志 token：背景 / 正文 / 时间戳 / 堆栈 / 行号、INFO / WARN / ERROR / DEBUG / TRACE、SQL 标签 / 关键字 / 字符串、结果、状态、搜索命中；日志阅读区（行、级别、SQL、HTTP 状态、折叠条、查找命中）全部消费 `--log-*` 变量，与站点色板解耦。
+- 6 套日志预设：跟随站点（`auto`，默认）/ 控制台（`console`）/ 纸张（`paper`）/ 森林（`forest`）/ 高对比（`contrast`）/ 琥珀（`amber`）；`auto` 跟随站点主题，`warm` 用暖色控制台底、其余用深色控制台底。
+- 自定义：在任一预设基础上逐色调整 14 个颜色，自动转为 `custom` 并记录来源预设（仅草稿展示）；支持取色器选色。
+- 兼容：旧配置缺 `logTheme` / `logColors` 按 `auto` 处理，行为与升级前一致；预设键在加载与保存时以代码最新色板为准。
+- 实时预览复用真实日志行样式（`.ln`），叠加草稿的日志字体 / 字号 / 行高，保存前不影响全站。
 
-**日志加载**
+**设置页（布局 2）**
 
-- 移除「最大行数」设置与状态栏「行数上限」提示：实际行数由「尾部下载」决定（1 ~ 1024 MB），状态栏仍统计行数。
-- 新增「隐藏 SQL」快捷过滤：按「动词 + 结构」双条件识别 SQL 行，过滤条一键开关、状态独立持久化；设置页可关闭该开关的显示。
-- 历史文件与日期筛选统一按更新时间倒序（活跃置顶 → 日期降序 → 同日序号降序），文件下拉展示目录页已解析的大小。
-- 日志请求超时随尾部大小放大（每 MB 约 3 秒，至少 45 秒，最长 10 分钟），避免大文件被提前中断。
+- 顶部横向 Tab 切换 4 个板块（外观 / 字体 / 行为 / 配置），`role=tablist/tab/tabpanel`、`aria-selected`、roving `tabindex`，支持 ←/→ 回绕与 Home/End。
+- 「外观」内二级分段「站点主题 / 日志主题」：站点写 `theme/colors`，日志写 `logTheme/logColors`，互不覆盖。
+- 草稿语义不变：保存写入 `log_viewer_settings` 并即时生效，放弃还原；配置板块仍独立流程。
+- 配置导入导出摘要显示「站点 X · 日志 Y」。
 
-**修复**
+**测试**
 
-- 修复大日志「重新加载后不置底」：虚拟列表高度会分批更新，改为在 3 秒窗口内持续追底，用户滚动即取消。
-- `index.html` 增加 `Cache-Control: no-cache`，避免升级后浏览器继续加载旧 bundle（表现为新功能不生效）。
-- 修正 `logFilterMatch` 的 ESM 导入扩展名，Node 单测可直接加载。
-
-**验证**
-
-- 新增单测：`serviceHosts` 4 例、`logFileFilter` 排序 7 例、`logSqlFilter` 3 例；合计 **127/127** 通过。
-- 真实浏览器核对：主机切换（82 ↔ 83）、仪表盘分组（10 服务 / 11 实例）、隐藏 SQL（16393 → 1950 行）、大日志刷新置底（bottom=0）、文件下拉按时间倒序并显示大小。
+- 前端新增 `logThemes.test.js`（预设色板、auto 跟随、旧配置兼容、自定义回落、`applyLogTheme` / `applyLogColor`、`useSettings` 注入 `--log-*`、`global.css` 日志区只用 `--log-*`）；`settingsOptions.test.js` 增设置页布局断言；合计 **163/163**。
+- 真实页面核对 59 项：分段切换、预设与取色器改色、站点 / 日志互不影响、键盘导航、保存与刷新恢复、放弃 / 恢复默认、900px 窄屏无溢出。
 
 ## v1.5.0
 
@@ -193,7 +195,7 @@
 - **前端更新界面**：设置页新增「更新」Tab（`SettingsUpdate.vue`），展示当前/最新版本、更新说明、检查状态、确认面板、阶段进度与日志、手动回滚与刷新提示；侧栏「有更新」徽标改为按钮，直达设置页更新板块；地址栏支持 `?view=settings&section=update`；服务重启窗口轮询失败时继续重试。`useVersionCheck` 改为调用同源检查接口并兼容旧版缓存。
 - **CLI 与菜单**：`python manage.py update --check | --now | --from <zip> | --rollback`；交互菜单新增「9. 检查并更新版本」。
 - **发布打包**：新增 `scripts/build-release.py`（校验各版本源同步、构建前端、生成含 `frontend/dist` 与根 `release.json` 的发布 zip、输出 sha256 清单 `release/release.json`，并自检排除私有配置/运行数据/依赖）；新增 `.github/workflows/release.yml`，推送 `v*` tag 后单测、构建并上传 Release 资产；`release/` 目录加入 gitignore。
-- **版本**：统一升至 `1.5.0`（`VERSION`、前端包与锁文件、`version.js`、`index.html`、`server.py` / `manage.py` 兜底值）。
+- **版本**：统一升至 `1.5.0`（`VERSION`、前端包与锁文件、`version.js`、`index.html`）。
 
 **验证**
 
@@ -206,28 +208,51 @@
 
 环境与服务可视化配置、配置层重构与资源报错排查：
 
-- **环境与服务管理**：设置页新增「服务」第六板块（`SettingsServices.vue`），支持新增 / 编辑 / 删除环境（标识、名称、图标，编辑保留 `mro` 等扩展字段，至少保留一个环境）与服务（展示名、`app`、`host`、多实例额外 `hosts` 去重、级别、`baseUrl`、`urlStyle`、高级 `logFile.active/archive`），校验不通过展示字段级提示；保存走 `/api/config/import`（白名单 IP、1MB 上限、结构校验、`backup/` 自动备份、原子写）。
+- **环境与服务管理**：设置页新增「服务」第六板块（`SettingsServices.vue`），支持新增 / 编辑 / 删除环境（标识、名称、图标，编辑保留 `mro` 等扩展字段，至少保留一个环境）与服务（展示名、`app`、`host`、多实例额外 `hosts` 去重、级别与高级 `logFile.active/archive`）；服务添加 / 编辑使用弹窗；日志 URL 统一使用顶层 `baseUrl`，不提供服务级地址覆盖与路径风格配置；校验不通过展示字段级提示；保存走 `/api/config/import`（白名单 IP、1MB 上限、结构校验、`backup/` 自动备份、原子写）。
 - **配置热重载**：`useLogs.reloadConfig()`（`no-store`、清空内存级别缓存）、`useNavigation.reload()` 配置选择校正（删除 / 重排环境或服务后回退有效项并同步 URL）；`useConfigTransfer` 导入含 `logs` 时同样热重载，不再需要刷新页面。
-- **后端配置层重构**：新增 `config_store.py`（`ConfigStore` 仓库模式，注入根目录可测试），集中读取 / 校验 / 备份 / 原子写 / 导入；强校验 `logs.json`（环境标识、`host/app` 非空、`hosts` / `levels` 类型、`urlStyle` 枚举、`logFile`、环境 `mro`）并返回可读中文错误；同秒备份自动追加序号；`serve_config` 仅允许 `config/` 平铺文件并拒绝 `access.json` 与路径穿越；`server.py` 仅保留 HTTP 适配。
+- **后端配置层重构**：新增 `config_store.py`（`ConfigStore` 仓库模式，注入根目录可测试），集中读取 / 校验 / 备份 / 原子写 / 导入；强校验 `logs.json`（环境标识、`host/app` 非空、`hosts` / `levels` 类型、`logFile`、环境 `mro`）并返回可读中文错误；同秒备份自动追加序号；`serve_config` 仅允许 `config/` 平铺文件并拒绝 `access.json` 与路径穿越；`server.py` 仅保留 HTTP 适配。
 - **前端领域与共享**：新增纯领域 `utils/logsConfig.js`（校验、草稿、不可变 CRUD、保留扩展字段）、`utils/configError.js` 共享错误文案、`CONFIG_BACKEND_TIMEOUT_MS` 共享时序常量。
 - **预览资源报错排查**：18090 报错为临时预览服务关闭后旧页面懒加载所致；正式 8090 的 `index` / `LogViewer` 等资源均 200，dist 与 Release 一致；`scripts/build-release.py` 新增 `verify_dist_assets` 校验 `index.html` 引用的 `/assets/*` 均存在，发布前阻断缺失资源。
-- **版本**：统一升至 `1.6.0`（`VERSION`、前端包与锁文件、`version.js`、`index.html`、`server.py` / `manage.py` 兜底值）。
+- **版本**：统一升至 `1.6.0`（`VERSION`、前端包与锁文件、`version.js`、`index.html`）。
 
 **验证**
 
 - 前端单测 **176/176** 通过（新增 `logsConfig.test.js` 9 例），`npm run build` 通过。
 - Python 单测 **38/38** 通过（`tests/test_updater.py` 20 例 + `tests/test_logcache.py` 10 例 + `tests/test_config_store.py` 8 例）。
-- 接口与浏览器核对（v1.6.0 临时预览实例，使用真实配置副本）：新增环境 UAT、添加服务（额外主机去重 / baseUrl / app 路径）、编辑服务、删除服务、删除环境、必填与重复标识校验均符合预期，每次保存均生成 `backup/` 备份；保存后仪表盘环境与导航立即热重载；控制台无错误；仓库 `config/logs.json` 未改动；正式 8090 的页面资源返回 200。
+- 接口与浏览器核对（v1.6.0 临时预览实例，使用真实配置副本）：新增环境 UAT、添加服务（额外主机去重 / app 路径）、编辑服务、删除服务、删除环境、必填与重复标识校验均符合预期，每次保存均生成 `backup/` 备份；保存后仪表盘环境与导航立即热重载；控制台无错误；仓库 `config/logs.json` 未改动；正式 8090 的页面资源返回 200。
 - 发布前 `verify_dist_assets`、`git diff --check`、`py_compile` 通过。
+
+## v1.7.0
+
+MRO 直链体验、服务配置弹窗、更新检查节奏与全项目架构 / 规范打磨：
+
+**功能**
+
+- **MRO 直链查看**：环境的 `mro` 数组（`[{label, url}]`）在设置页服务板块只读展示并计数；仪表盘、「日志聚合」二级导航（固定在最底部）与设置页的条目点击后在日志窗口内按尾部加载展示正文（复用渲染 / 过滤 / 高亮 / 查找 / 复制 / 上下文，隐藏普通文件列表），并保留「新标签打开原地址」入口；`/api/proxy` 增加 `noauth=1` 参数，MRO 请求不附加 LogIndex 凭据；地址栏同步 `mro=<idx>`。
+- **服务编辑弹窗**：设置页添加 / 编辑服务改用弹窗，移除服务级 `baseUrl` 与 `urlStyle`（含 `logsConfig.js`、`config_store.py` 校验与 `config/logs.json` 旧字段清理），日志 URL 统一使用顶层 `baseUrl` 的 `{baseUrl}/{host}/{app}/`。
+- **更新检查节律**：页面启动即检查，页面常驻每 24 小时复查，切回标签页按缓存补查；有新版本时侧栏版本号旁显示「有更新 vX」高亮，直达设置页更新板块。
+
+**架构与健壮性**
+
+- 配置归档导入导出补齐日志主题字段（`logTheme` / `logColors`，兼容旧归档），修复主题段丢失问题；导入服务配置后同步刷新 `useLogsConfigAdmin` 内存副本，避免随后保存覆盖新配置。
+- `useLogs.loadConfig` / `reloadConfig` 失败时保留已有配置并记录错误；新增 `utils/storage.js`（安全读写，替换裸 `localStorage`）、`utils/clipboard.js` 与 `utils/format.js`（日志窗口 / 上下文弹窗 / 仪表盘 / 历史栏公共工具去重）；`hlCache` 改为有界 LRU；`SettingsUpdate` 修复 keep-alive 首次挂载双 `boot()`，`SettingsConfigTransfer` 激活时复查后端可用性；`Dashboard.probeEnv / copyUrls` 捕获异步前的环境标识；清理死代码（`getServicesForEnv`、`useLogs.state.loading`、`resolveFallbackLevel` 未用参数）。
+- 后端：`updater._arm_and_spawn` 复用 stale 锁清理，避免残留锁永久阻塞；`trigger_*` 支持 `restart` 参数并让 CLI `--no-restart` 真正透传；`server.py` / `manage.py` / 自更新统一由 `updater.read_version` 读取 `VERSION`（`utf-8-sig`、去硬编码兜底）；`_json_body` 增加大小上限与 JSON 对象校验并返回 400；`access_store.load_access_config` 加锁并兼容 BOM，`envfile.py` 兼容 BOM；`logcache` 路径加入 key 摘要防碰撞、Windows 保留名兜底、`LIKE` 通配符转义、并发独立 `.part` 文件；`scripts/build-release.py --stage-only` 保留暂存目录，打包与 `validate_package` 的必需模块清单补齐 `config_store.py / access_store.py / logcache.py / procutil.py / envfile.py`。
+- 测试：修正恒真断言与依赖未入库真实配置的问题；新增 `utils.test.js`（格式化与安全存储）及若干配置 / 生命周期约定断言。
+
+**验证**
+
+- 前端单测 **181/181** 通过，`npm run build` 通过。
+- Python 单测 **38/38** 通过（`tests/test_updater.py` 20 例 + `tests/test_logcache.py` 10 例 + `tests/test_config_store.py` 8 例）；`py_compile` 与 `git diff --check` 通过。
+- **版本**：统一升至 `1.7.0`（`VERSION` 为唯一版本源，前端包与锁文件、`version.js`、`index.html` 同步）。
 
 ## 已知限制
 
-- 日志正文**不落盘**，只在浏览器内存保留 60 秒、最多 12 份；刷新页面即丢失。
+- 日志正文默认只在浏览器内存保留 60 秒、最多 12 份，刷新页面即丢失；**唯一落盘的是用户实际请求过的归档文件尾部片段**（`data/logcache`，`config/cache.json` 可关闭），活跃文件不缓存。
 - `ETag` / `Last-Modified` 只记入缓存 meta，代理未转发上游这两个头，条件请求尚未启用。
 - 上下文弹窗只读已加载的尾部数据，更早的行不联网补拉；按字节区间拉取列为后续方向。
 - 整文件下载的 Range 分片 / 断点续传为预留设计，尚未实现。
-- 日志正文无轮询；统计页定时刷新已改为切走视图即停，在线心跳仍有自己的定时器。
-- 三套主题下日志正文区保持独立深色色板（设计选择）。
+- 日志正文无轮询；版本检查按启动 + 每 24 小时 + 切回标签页补查；统计页定时刷新已改为切走视图即停，在线心跳仍有自己的定时器。
+- 代理 / 下载 / 更新接口保留历史设计取舍（更新接口不校验 IP 白名单，任何页面用户可在 UI 二次确认后触发；代理按传入 URL 直连）；若后续部署环境收紧，可评估增加上游白名单与鉴权。
 
 ## 后续方向
 

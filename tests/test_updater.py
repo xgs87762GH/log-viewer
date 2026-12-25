@@ -35,6 +35,11 @@ def make_package(base: Path, version="1.5.0", extra=None):
         "server.py": "# new server {}\n".format(version),
         "updater.py": "# new updater {}\n".format(version),
         "manage.py": "# new manage {}\n".format(version),
+        "config_store.py": "# config store {}\n".format(version),
+        "access_store.py": "# access store {}\n".format(version),
+        "logcache.py": "# logcache {}\n".format(version),
+        "procutil.py": "# procutil {}\n".format(version),
+        "envfile.py": "# envfile {}\n".format(version),
         "VERSION": version + "\n",
         "frontend/dist/index.html": "<html>{}</html>\n".format(version),
         "config/logs.json.example": '{"baseUrl":"new"}\n',
@@ -245,6 +250,10 @@ class PathSafetyTest(unittest.TestCase):
             (pkg / "frontend" / "dist" / "index.html").unlink()
             with self.assertRaises(updater.UpdateError):
                 updater.validate_package(pkg)
+            (pkg / "frontend" / "dist" / "index.html").write_text("<html></html>", encoding="utf-8")
+            (pkg / "logcache.py").unlink()
+            with self.assertRaises(updater.UpdateError):
+                updater.validate_package(pkg)
 
 
 class LockAndStateTest(unittest.TestCase):
@@ -304,7 +313,7 @@ class LockAndStateTest(unittest.TestCase):
             st = updater.get_status(root)
             self.assertEqual(st["phase"], "failed")
             self.assertIn("line-2", st["log"])
-            self.assertTrue(updater.update_in_progress(root) in (False, True))
+            self.assertFalse(updater.update_in_progress(root))
 
             # 正常活动进程不被判定失败
             state["updaterPid"] = os.getpid()

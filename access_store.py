@@ -34,20 +34,21 @@ def load_access_config() -> dict[str, Any]:
         'retainDays': 30,
         'statsAllowIps': ['127.0.0.1', '::1'],
     }
-    try:
-        mtime = os.path.getmtime(ACCESS_CFG)
-        if _cfg_cache is not None and mtime == _cfg_mtime:
-            return _cfg_cache
-        with open(ACCESS_CFG, 'r', encoding='utf-8') as f:
-            raw = json.load(f)
-        cfg = {**defaults, **raw}
-        if not isinstance(cfg.get('statsAllowIps'), list):
-            cfg['statsAllowIps'] = defaults['statsAllowIps']
-        _cfg_cache = cfg
-        _cfg_mtime = mtime
-        return cfg
-    except Exception:
-        return defaults
+    with _lock:
+        try:
+            mtime = os.path.getmtime(ACCESS_CFG)
+            if _cfg_cache is not None and mtime == _cfg_mtime:
+                return _cfg_cache
+            with open(ACCESS_CFG, 'r', encoding='utf-8-sig') as f:
+                raw = json.load(f)
+            cfg = {**defaults, **raw}
+            if not isinstance(cfg.get('statsAllowIps'), list):
+                cfg['statsAllowIps'] = defaults['statsAllowIps']
+            _cfg_cache = cfg
+            _cfg_mtime = mtime
+            return cfg
+        except Exception:
+            return defaults
 
 
 def invalidate_config_cache():

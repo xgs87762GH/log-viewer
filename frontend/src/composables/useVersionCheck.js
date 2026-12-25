@@ -1,5 +1,5 @@
 /**
- * useVersionCheck —— 页面加载时经后端检查 GitHub Release 新版本（模块级单例）
+ * useVersionCheck —— 启动时经后端检查 GitHub Release 新版本，页面常驻时每天自动复查（模块级单例）
  *
  * 版本解析 → utils/versionCheck.js；网络 → utils/apiClient.js
  * 服务端统一访问 GitHub（失败静默降级），前端结果按 1 小时缓存在 localStorage。
@@ -9,7 +9,11 @@ import { requestJson } from '../utils/apiClient'
 import { isUpdateAvailable, shouldRecheck, parseUpdateCheckCache } from '../utils/versionCheck'
 import { UPDATE_CHECK_API, GITHUB_RELEASE_PAGE } from '../constants/versionCheck'
 import { VERSION_CHECK_KEY } from '../constants/storageKeys'
-import { VERSION_CHECK_TTL_MS, VERSION_CHECK_TIMEOUT_MS } from '../constants/timing'
+import {
+  VERSION_CHECK_TTL_MS,
+  VERSION_CHECK_INTERVAL_MS,
+  VERSION_CHECK_TIMEOUT_MS,
+} from '../constants/timing'
 import { APP_VERSION } from '../constants/version'
 
 const state = reactive({
@@ -123,7 +127,43 @@ function check({ force = false } = {}) {
   return inflight
 }
 
-const instance = Object.assign(state, { check })
+const instance = Object.assign(state, { check, start, stop })
+
+let timer = null
+let started = false
+let onVisibility = null
+
+/** 标签页隐藏时跳过；切回可见时 check() 会按 1 小时缓存决定是否补查 */
+function scheduledTick() {
+  if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return
+  void check()
+}
+
+/** 启动检查 + 每天自动复查（页面常驻），重复调用只启动一次 */
+function start({ intervalMs = VERSION_CHECK_INTERVAL_MS } = {}) {
+  if (started) return
+  started = true
+  void check()
+  if (typeof window !== 'undefined' && intervalMs > 0) {
+    timer = window.setInterval(scheduledTick, intervalMs)
+  }
+  if (typeof document !== 'undefined' && typeof document.addEventListener === 'function') {
+    onVisibility = () => {
+      if (document.visibilityState === 'visible') void check()
+    }
+    document.addEventListener('visibilitychange', onVisibility)
+  }
+}
+
+function stop() {
+  if (timer !== null && typeof window !== 'undefined') window.clearInterval(timer)
+  if (onVisibility && typeof document !== 'undefined') {
+    document.removeEventListener('visibilitychange', onVisibility)
+  }
+  timer = null
+  onVisibility = null
+  started = false
+}
 
 let singleton = null
 export function useVersionCheck() {

@@ -19,8 +19,11 @@ registerHooks({
 const CONFIG = {
   baseUrl: 'https://global.example',
   environments: {
-    DEV: { services: [{ host: '10.0.0.1', app: 'same-app', baseUrl: 'https://dev.example' }] },
-    TEST: { services: [{ host: '10.0.0.1', app: 'same-app', baseUrl: 'https://test.example' }] },
+    DEV: { services: [{ host: '10.0.0.1', app: 'same-app' }] },
+    TEST: {
+      services: [{ host: '10.0.0.1', app: 'same-app' }],
+      mro: [{ label: 'MRS', url: 'https://mro.example/logs/' }],
+    },
   },
 }
 
@@ -77,33 +80,33 @@ function tailCalls() {
     new URL(c.path, 'http://localhost').searchParams.has('tail'))
 }
 
-test('envKey 必填，跨环境同名服务使用各自的 baseUrl', async () => {
+test('envKey 必填，日志 URL 统一使用顶层 baseUrl', async () => {
   await logs.loadConfig()
   assert.throws(() => logs.buildLogUrl('10.0.0.1', 'same-app', 'INFO'), /envKey/)
   assert.throws(() => logs.buildDirUrl('10.0.0.1', 'same-app'), /envKey/)
   const dev = logs.buildLogUrl('10.0.0.1', 'same-app', 'INFO', undefined, 'DEV')
   const test = logs.buildLogUrl('10.0.0.1', 'same-app', 'INFO', undefined, 'TEST')
-  assert.ok(dev.startsWith('https://dev.example/10.0.0.1/same-app/'), dev)
-  assert.ok(test.startsWith('https://test.example/10.0.0.1/same-app/'), test)
+  assert.ok(dev.startsWith('https://global.example/10.0.0.1/same-app/'), dev)
+  assert.ok(test.startsWith('https://global.example/10.0.0.1/same-app/'), test)
   assert.equal(
     logs.buildDirUrl('10.0.0.1', 'same-app', 'DEV'),
-    'https://dev.example/10.0.0.1/same-app/',
+    'https://global.example/10.0.0.1/same-app/',
   )
 })
 
-test('discoverLevels 的目录 URL 带当前环境前缀', async () => {
+test('discoverLevels 的目录 URL 使用全局 baseUrl', async () => {
   const opts = { force: true, soft: false }
   const before = calls.length
   const dev = await logs.discoverLevels('10.0.0.1', 'same-app', { ...opts, envKey: 'DEV' })
   assert.ok(dev?.levels.includes('INFO'))
   const devTarget = proxyTarget(calls.slice(before).find(isDirCall).path)
-  assert.ok(devTarget.startsWith('https://dev.example/10.0.0.1/same-app/'), devTarget)
+  assert.ok(devTarget.startsWith('https://global.example/10.0.0.1/same-app/'), devTarget)
 
   const beforeTest = calls.length
   const tst = await logs.discoverLevels('10.0.0.1', 'same-app', { ...opts, envKey: 'TEST' })
   assert.ok(tst?.levels.includes('INFO'))
   const testTarget = proxyTarget(calls.slice(beforeTest).find(isDirCall).path)
-  assert.ok(testTarget.startsWith('https://test.example/10.0.0.1/same-app/'), testTarget)
+  assert.ok(testTarget.startsWith('https://global.example/10.0.0.1/same-app/'), testTarget)
 })
 
 test('fetchLog 的 cacheKey 含 envKey：跨环境不串缓存，同环境命中', async () => {
@@ -116,8 +119,7 @@ test('fetchLog 的 cacheKey 含 envKey：跨环境不串缓存，同环境命中
   assert.equal(testA.fromCache, false)
   assert.equal(tailCalls().length - before, 2)
   const targets = tailCalls().slice(before).map((c) => proxyTarget(c.path))
-  assert.ok(targets.some((t) => t.startsWith('https://dev.example/')))
-  assert.ok(targets.some((t) => t.startsWith('https://test.example/')))
+  assert.ok(targets.every((t) => t.startsWith('https://global.example/10.0.0.1/same-app/')))
   assert.deepEqual(devA.lines, ['line1', 'line2'])
   assert.equal(devA.filename, 'same-app_info.log')
 })
@@ -136,4 +138,26 @@ test('同键并发共享 in-flight，一个订阅者取消不影响另一个', a
   const data = await p2
   assert.deepEqual(data.lines, ['line1', 'line2'])
   assert.equal(tailCalls().length - before, 1)
+})
+
+test('fetchMroLog 按尾部读取直链内容、携带 noauth 并独立缓存', async () => {
+  await logs.loadConfig()
+  const item = logs.getMro('TEST')[0]
+  const before = calls.length
+  const a = await logs.fetchMroLog('TEST', item, { force: true })
+  const b = await logs.fetchMroLog('TEST', item)
+  assert.equal(a.fromCache, false)
+  assert.equal(b.fromCache, true)
+  assert.deepEqual(a.lines, ['line1', 'line2'])
+  assert.equal(a.filename, 'MRS.log')
+  const req = new URL(calls[before].path, 'http://localhost')
+  assert.equal(req.pathname, '/api/proxy')
+  assert.equal(req.searchParams.get('url'), item.url)
+  assert.equal(req.searchParams.get('noauth'), '1')
+  assert.ok(req.searchParams.get('tail'))
+  await assert.rejects(() => logs.fetchMroLog('', item), /envKey/)
+  await assert.rejects(
+    () => logs.fetchMroLog('TEST', { label: 'BAD', url: 'javascript:alert(1)' }),
+    /地址无效/,
+  )
 })

@@ -30,8 +30,6 @@ def valid_logs():
                         "host": "10.0.0.1",
                         "hosts": ["10.0.0.1", "10.0.0.2"],
                         "app": "multi",
-                        "baseUrl": "http://10.0.0.2:5900",
-                        "urlStyle": "app",
                         "logFile": {"active": "{level}.log", "archive": "{level}.{date}.log"},
                         "levels": ["INFO", "ERROR"],
                     },
@@ -47,11 +45,7 @@ class LogsValidationTest(unittest.TestCase):
     def test_valid_configurations_pass(self):
         obj = valid_logs()
         self.assertIs(config_store.validate_logs_config(obj), obj)
-        # 真实仓库配置（若存在）必须通过校验
-        real = Path(__file__).resolve().parents[1] / "config" / "logs.json"
-        if real.is_file():
-            data = json.loads(real.read_text(encoding="utf-8-sig"))
-            self.assertIs(config_store.validate_logs_config(data), data)
+        # 仓库内的示例配置必须通过校验（不依赖未入库的本地 config/logs.json）
         example = Path(__file__).resolve().parents[1] / "config" / "logs.json.example"
         if example.is_file():
             data = json.loads(example.read_text(encoding="utf-8-sig"))
@@ -70,7 +64,6 @@ class LogsValidationTest(unittest.TestCase):
             ({"environments": {"DEV": {"services": [{"host": "", "app": "x"}]}}}, "host"),
             ({"environments": {"DEV": {"services": [{"host": "1", "app": "x", "hosts": "bad"}]}}}, "hosts"),
             ({"environments": {"DEV": {"services": [{"host": "1", "app": "x", "levels": [1]}]}}}, "levels"),
-            ({"environments": {"DEV": {"services": [{"host": "1", "app": "x", "urlStyle": "x"}]}}}, "urlStyle"),
             ({"environments": {"DEV": {"services": [{"host": "1", "app": "x"}], "mro": "bad"}}}, "mro"),
             ({"environments": {"DEV": {"services": []}}, "logFile": 1}, "logFile"),
         ]

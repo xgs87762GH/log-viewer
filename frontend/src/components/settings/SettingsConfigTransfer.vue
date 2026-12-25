@@ -96,7 +96,7 @@
  * 配置导入导出分区 —— 独立于设置草稿。
  * 导出直接落盘，导入必须先预览 + 逐项勾选，避免误覆盖。
  */
-import { computed, onMounted, reactive, ref } from 'vue'
+import { computed, onMounted, onActivated, reactive, ref } from 'vue'
 import { useConfigTransfer } from '../../composables/useConfigTransfer'
 import { useToast } from '../../composables/useToast'
 import { SECTION_DEFS, parseBundle, summarizeBundle } from '../../utils/configBundle'
@@ -198,8 +198,21 @@ async function onImport() {
   }
 }
 
-onMounted(async () => {
+async function probe() {
   backend.value = await transfer.probeBackend()
+}
+
+let firstActivation = true
+onMounted(() => {
+  probe()
+})
+// keep-alive 首次挂载会同时触发 mounted 与 activated，跳过首次以免重复探测；之后每次激活复查
+onActivated(() => {
+  if (firstActivation) {
+    firstActivation = false
+    return
+  }
+  probe()
 })
 </script>
 

@@ -62,7 +62,7 @@
           <LogFindBar ref="findBarRef" @step="(delta) => emit('step', delta)" />
         </div>
       </div>
-      <div class="dw-row">
+      <div v-if="!nav.currentMro" class="dw-row">
         <span class="dw-label">日志文件</span>
         <div class="dw-content">
           <LogHistoryBar

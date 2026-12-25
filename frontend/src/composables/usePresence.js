@@ -1,5 +1,6 @@
 import { reactive } from 'vue'
 import { requestJson, isAbortError } from '../utils/apiClient'
+import { safeGet, safeSet } from '../utils/storage'
 
 /**
  * usePresence —— 会话心跳（在线）
@@ -8,7 +9,7 @@ import { requestJson, isAbortError } from '../utils/apiClient'
 
 import { ACCESS_SID_KEY as SID_KEY } from '../constants/storageKeys.js'
 const state = reactive({
-  sid: sessionStorage.getItem(SID_KEY) || '',
+  sid: safeGet(SID_KEY, { session: true, fallback: '' }),
   ip: '',
   onlineCount: 0,
   canViewStats: false,
@@ -46,7 +47,7 @@ async function start() {
     state.sid = data.sid
     state.onlineCount = data.onlineCount || 0
     if (data.ip) state.ip = data.ip
-    sessionStorage.setItem(SID_KEY, state.sid)
+    safeSet(SID_KEY, state.sid, { session: true })
     state.ready = true
     schedulePing()
   } catch (e) {
@@ -63,7 +64,7 @@ function schedulePing() {
       const data = await post('/api/access/ping', { sid: state.sid })
       if (data.sid && data.sid !== state.sid) {
         state.sid = data.sid
-        sessionStorage.setItem(SID_KEY, state.sid)
+        safeSet(SID_KEY, state.sid, { session: true })
       }
       if (typeof data.onlineCount === 'number') state.onlineCount = data.onlineCount
     } catch {

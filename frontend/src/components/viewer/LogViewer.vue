@@ -1,6 +1,6 @@
 <template>
   <div class="viewer">
-    <div v-if="!nav.currentService" class="ui-empty viewer-empty">
+    <div v-if="!nav.currentService && !nav.currentMro" class="ui-empty viewer-empty">
       <div class="ui-empty-icon"><el-icon :size="26"><Document /></el-icon></div>
       <div class="ui-empty-title">尚未选择日志</div>
       <div class="ui-empty-desc">从左侧环境 / 模块树中选择应用和级别，即可开始查看日志。</div>
@@ -11,13 +11,27 @@
         <div class="tb-path">
           <span class="path-env">{{ nav.currentEnvInfo.label || nav.env }}</span>
           <span class="path-sep">›</span>
-          <span class="path-mod">{{ nav.currentService.module }}</span>
-          <span v-if="serviceHosts.length > 1" class="path-host" :title="`当前实例：${nav.currentHost}`">{{ nav.currentHost }}</span>
-          <span class="path-sep">/</span>
-          <span class="path-file">{{ selectedFile || (nav.selectedLevel + '.log') }}</span>
+          <template v-if="nav.currentMro">
+            <span class="path-mod">MRO 直链</span>
+            <span class="path-sep">/</span>
+            <span class="path-file">{{ nav.currentMro.label }}</span>
+            <a
+              class="tb-mro-link"
+              :href="nav.currentMro.url"
+              target="_blank"
+              rel="noopener noreferrer"
+              title="新标签打开原地址"
+            >原始直链 ↗</a>
+          </template>
+          <template v-else>
+            <span class="path-mod">{{ nav.currentService.module }}</span>
+            <span v-if="serviceHosts.length > 1" class="path-host" :title="`当前实例：${nav.currentHost}`">{{ nav.currentHost }}</span>
+            <span class="path-sep">/</span>
+            <span class="path-file">{{ selectedFile || (nav.selectedLevel + '.log') }}</span>
+          </template>
         </div>
         <el-tooltip
-          v-if="serviceHosts.length > 1"
+          v-if="!nav.currentMro && serviceHosts.length > 1"
           content="同一服务部署在多台机器，切换查看对应主机的日志"
           placement="bottom"
           :show-after="400"
@@ -200,7 +214,7 @@
 
       <div class="status">
         <span v-if="truncated" class="ui-chip ui-chip--warn">已截断（仅显示尾部）</span>
-        <span v-if="serviceHosts.length > 1" class="ui-chip" :title="`当前实例：${nav.currentHost}`">主机 {{ nav.currentHost }}</span>
+        <span v-if="!nav.currentMro && serviceHosts.length > 1" class="ui-chip" :title="`当前实例：${nav.currentHost}`">主机 {{ nav.currentHost }}</span>
         <span v-if="lastLogTime" class="ui-chip" title="日志末行时间（精确到秒）">更新 {{ lastLogTime }}</span>
         <span class="ui-chip"><b>{{ displayLines }}</b> 行</span>
         <span class="ui-chip" :class="filteredRowCount ? 'ui-chip--accent' : ''"><b>{{ filteredRowCount }}</b> 过滤后</span>
@@ -255,6 +269,8 @@ import { processLogAsync, processLogSync } from '../../utils/logProcessClient'
 import { filterLogFilesByDate, defaultLogFile } from '../../utils/logFileFilter'
 import { isAtTop, isAtBottom } from '../../utils/logScrollState'
 import { lastLineTime } from '../../utils/logTime'
+import { copyToClipboard } from '../../utils/clipboard'
+import { formatBytes } from '../../utils/format'
 import { useLogCache } from '../../composables/useLogCache'
 import { Loading, Refresh, DocumentCopy, Document, Clock, Search, Lock } from '@element-plus/icons-vue'
 import LogToolsDrawer from './LogToolsDrawer.vue'
@@ -415,6 +431,10 @@ function fmtRefreshTime(ts) {
 }
 
 function refreshIndexHint() {
+  if (nav.currentMro) {
+    indexHint.value = 'MRO 直链'
+    return
+  }
   const svc = nav.currentService
   if (!svc) {
     indexHint.value = '索引未建立'
@@ -497,14 +517,18 @@ function paintRow(row, ctx, pxH) {
   if (row.kind === 'fold') return { ...row, pxH }
   const cacheKey = row.key + '|' + ctx.cacheKey
   let html = hlCache.get(cacheKey)
-  if (html == null) {
+  if (html != null) {
+    // LRU：命中后移到队尾，避免滚动时把常用高亮整体清空
+    hlCache.delete(cacheKey)
+    hlCache.set(cacheKey, html)
+  } else {
     const base = safeHighlight(row.text, row.level, ctx.filterTerms)
     html = applyTextHighlights(base, [
       { terms: ctx.highlightTerms, className: USER_HIGHLIGHT_CLASS },
       { terms: ctx.findTerms, className: FIND_HIGHLIGHT_CLASS },
     ])
-    if (hlCache.size > 800) hlCache.clear()
     hlCache.set(cacheKey, html)
+    while (hlCache.size > 800) hlCache.delete(hlCache.keys().next().value)
   }
   return { ...row, html, pxH }
 }
@@ -610,14 +634,15 @@ function retryFullFile() {
 
 function openContext(row) {
   if (row.kind === 'fold' || !lines.value.length) return
+  const isMro = !!nav.currentMro
   context.value = {
     open: true,
     centerIdx: row.idx,
     meta: {
-      file: selectedFile.value || '',
-      level: nav.selectedLevel,
+      file: isMro ? `${nav.currentMro.label}.log` : (selectedFile.value || ''),
+      level: isMro ? 'MRO' : nav.selectedLevel,
       env: nav.env,
-      module: nav.currentService?.module || '',
+      module: isMro ? `MRO · ${nav.currentMro.label}` : (nav.currentService?.module || ''),
     },
   }
 }
@@ -645,10 +670,17 @@ function safeHighlight(line, level, kw) {
   }
 }
 
-// 包含当前主机：切换多实例主机时清空文件选择并重新加载
-const logKey = computed(() => `${nav.env}|${nav.selectedIdx}|${nav.currentHost}|${nav.selectedLevel}`)
+// 含当前主机与 MRO 直链：切换多实例主机 / MRO 条目时重新加载
+const logKey = computed(() => {
+  if (nav.currentMro) return `${nav.env}|mro|${nav.currentMro.url}`
+  return `${nav.env}|${nav.selectedIdx}|${nav.currentHost}|${nav.selectedLevel}`
+})
 // 含主机：换服务或换实例时都清空日期筛选，避免另一台没有该日归档导致列表为空
-const serviceKey = computed(() => `${nav.env}|${nav.selectedIdx}|${nav.currentHost}`)
+const serviceKey = computed(() =>
+  nav.currentMro
+    ? `${nav.env}|mro|${nav.currentMro.url}`
+    : `${nav.env}|${nav.selectedIdx}|${nav.currentHost}`,
+)
 
 function onScroll() {
   if (scrollRaf) return
@@ -727,6 +759,13 @@ watch(
  * 确保历史文件列表就绪（唯一入口）。
  */
 async function ensureFileList({ force = false, keepSelection = false, hydrate = true, signal } = {}) {
+  if (nav.currentMro) {
+    logFiles.value = []
+    selectedFile.value = ''
+    ruleHint.value = ''
+    refreshIndexHint()
+    return []
+  }
   const svc = nav.currentService
   if (!svc) {
     logFiles.value = []
@@ -797,6 +836,10 @@ function applyFileList(files, keepSelection) {
 }
 
 async function refreshFileList() {
+  if (nav.currentMro) {
+    loadLog({ skipList: true, force: true })
+    return
+  }
   const before = new Set(logFiles.value.map((f) => f.name))
   await ensureFileList({ force: true, keepSelection: true, hydrate: false })
   const added = logFiles.value.filter((f) => !before.has(f.name)).length
@@ -817,6 +860,19 @@ function onFileChange(name) {
   loadLog({ skipList: true, force: true })
 }
 
+function applyLogData(data) {
+  lines.value = data.lines
+  size.value = data.size
+  downloadedBytes.value = data.downloadedBytes || 0
+  truncated.value = data.truncated || false
+  lineCapped.value = data.lineCapped || false
+  appliedMaxLines.value = data.maxLines || settings.getFetchLimits().maxLines
+  appliedTailMB.value = data.tailMB || settings.getFetchLimits().tailMB
+  totalLines.value = data.totalLines || data.lines.length
+  displayLines.value = data.displayLines || data.lines.length
+  updateTime.value = new Date().toLocaleTimeString()
+}
+
 /**
  * 加载日志正文。
  *
@@ -825,7 +881,8 @@ function onFileChange(name) {
  */
 async function loadLog({ skipList = false, force = false } = {}) {
   const svc = nav.currentService
-  if (!svc) return
+  const mro = nav.currentMro
+  if (!svc && !mro) return
   const seq = ++loadSeq
   if (loadAbort) {
     try { loadAbort.abort() } catch {}
@@ -835,6 +892,37 @@ async function loadLog({ skipList = false, force = false } = {}) {
 
   loading.value = true
   error.value = ''
+
+  if (mro) {
+    resetViewData()
+    logFiles.value = []
+    selectedFile.value = ''
+    refreshIndexHint()
+    try {
+      const data = await logs.fetchMroLog(nav.env, mro, {
+        force,
+        signal: controller.signal,
+      })
+      if (seq !== loadSeq) return
+      applyLogData(data)
+    } catch (e) {
+      if (seq !== loadSeq) return
+      if (logs.isAbortError?.(e) || e?.name === 'AbortError') return
+      error.value = '加载失败: ' + e.message
+      resetViewData()
+    } finally {
+      if (seq === loadSeq) {
+        loading.value = false
+        loadAbort = null
+      }
+    }
+    if (seq !== loadSeq) return
+    await nextTick()
+    await rebuildViewRows()
+    measureViewport()
+    scrollToEnd(true)
+    return
+  }
 
   let knownLevels = nav.getLevels(svc)
   let hasIndex = !!logs.getIndexMeta(nav.currentHost, svc.app, nav.env)
@@ -908,20 +996,11 @@ async function loadLog({ skipList = false, force = false } = {}) {
       signal: controller.signal,
     })
     if (seq !== loadSeq) return
-    lines.value = data.lines
-    size.value = data.size
-    downloadedBytes.value = data.downloadedBytes || 0
-    truncated.value = data.truncated || false
-    lineCapped.value = data.lineCapped || false
-    appliedMaxLines.value = data.maxLines || settings.getFetchLimits().maxLines
-    appliedTailMB.value = data.tailMB || settings.getFetchLimits().tailMB
-    totalLines.value = data.totalLines || data.lines.length
-    displayLines.value = data.displayLines || data.lines.length
+    applyLogData(data)
     if (data.filename) {
       selectedFile.value = data.filename
       nav.setRouteFile(data.filename)
     }
-    updateTime.value = new Date().toLocaleTimeString()
   } catch (e) {
     if (seq !== loadSeq) return
     if (logs.isAbortError?.(e) || e?.name === 'AbortError') return
@@ -931,7 +1010,7 @@ async function loadLog({ skipList = false, force = false } = {}) {
       logFiles.value.some((f) => f.name === selectedFile.value && !f.active)
     if (missing && !isExplicitArchive) {
       const fallback = await logs.resolveFallbackLevel(
-        nav.currentHost, svc.app, requestedLevel, svc.levels, nav.env,
+        nav.currentHost, svc.app, requestedLevel, nav.env,
       )
       if (seq !== loadSeq) return
       if (fallback) {
@@ -1044,8 +1123,7 @@ async function writeClipboard(text, okMsg) {
     return
   }
   try {
-    if (!navigator.clipboard?.writeText) throw new Error('剪贴板不可用')
-    await navigator.clipboard.writeText(text)
+    await copyToClipboard(text)
     toast.success(okMsg)
   } catch (e) {
     toast.error('复制失败', e?.message || String(e))
@@ -1066,9 +1144,7 @@ function copyFiltered() {
 }
 
 function fmtSize(b) {
-  if (b < 1024) return b + ' B'
-  if (b < 1048576) return (b / 1024).toFixed(1) + ' KB'
-  return (b / 1048576).toFixed(1) + ' MB'
+  return formatBytes(b)
 }
 
 watch(logKey, () => {
@@ -1136,7 +1212,7 @@ let onWinResize = null
 
 /** keep-alive 下组件不卸载，快捷键需确认当前仍处于日志视图，避免干扰其它视图 */
 function onGlobalKeydown(e) {
-  if (nav.view !== 'viewer' || !nav.currentService) return
+  if (nav.view !== 'viewer' || (!nav.currentService && !nav.currentMro)) return
   const target = e.target
   const inEditable = target?.tagName === 'INPUT'
     || target?.tagName === 'TEXTAREA'
@@ -1169,6 +1245,7 @@ onMounted(() => {
   window.addEventListener('resize', onWinResize)
   window.addEventListener('keydown', onGlobalKeydown)
   unsubIndex = logs.onLogIndexUpdate((key, entry, meta) => {
+    if (nav.currentMro) return
     const svc = nav.currentService
     if (!svc || !entry) return
     if (key !== `${nav.currentHost}|${svc.app}`) return
@@ -1180,7 +1257,7 @@ onMounted(() => {
   })
   unsubSettings = settings.onCommit((meta = {}) => {
     if (!meta.needsReload) return
-    if (nav.view === 'viewer' && nav.currentService) {
+    if (nav.view === 'viewer' && (nav.currentService || nav.currentMro)) {
       toast.success('设置已应用，正在按新限制重新加载…')
       loadLog({ skipList: true, force: true })
       return
@@ -1188,7 +1265,7 @@ onMounted(() => {
     // 在设置页保存时本组件不在前台，记下标记，切回日志页立即按新限制重载
     pendingTailReload = true
   })
-  if (nav.currentService) loadLog()
+  if (nav.currentService || nav.currentMro) loadLog()
 })
 
 /** keep-alive 切回：DOM 重新挂回文档后重测宽高，并把逻辑滚动位置写回 DOM */
@@ -1207,7 +1284,7 @@ onActivated(() => {
       scrollToEnd(force)
     }
     // 设置页改过尾部大小：切回日志页时按新限制重载一次
-    if (pendingTailReload && nav.currentService) {
+    if (pendingTailReload && (nav.currentService || nav.currentMro)) {
       pendingTailReload = false
       loadLog({ skipList: true, force: true })
     }
@@ -1270,6 +1347,18 @@ onUnmounted(() => {
 .path-env { color: var(--ac); font-weight: 700; flex-shrink: 0 }
 .path-sep { color: var(--bd2); flex-shrink: 0 }
 .path-mod { color: var(--t2); font-weight: 600; overflow: hidden; text-overflow: ellipsis }
+.tb-mro-link {
+  flex: none;
+  margin-left: 4px;
+  padding: 2px 8px;
+  border: 1px solid color-mix(in srgb, var(--ac) 35%, var(--bd));
+  border-radius: var(--r-pill);
+  color: var(--ac);
+  font-size: 11px;
+  text-decoration: none;
+  transition: background var(--dur) var(--ease);
+}
+.tb-mro-link:hover { background: var(--surf-hover) }
 /* 多实例时标出当前是哪台机器，避免两台路径完全相同看不出区别 */
 .path-host {
   flex: none;

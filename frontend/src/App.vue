@@ -27,6 +27,7 @@ import { setupPresenceLifecycle } from './composables/usePresence'
 import NavPrimary from './components/nav/NavPrimary.vue'
 import NavSecondary from './components/nav/NavSecondary.vue'
 import { SETTINGS_INIT_FLAG_KEY } from './constants/storageKeys.js'
+import { safeGet, safeSet } from './utils/storage.js'
 
 const Dashboard = defineAsyncComponent(() => import('./components/dashboard/Dashboard.vue'))
 const AccessStats = defineAsyncComponent(() => import('./components/stats/AccessStats.vue'))
@@ -49,8 +50,8 @@ const configReady = logs.loadConfig().catch(err => console.error('加载配置�
 
 onMounted(async () => {
   setupPresenceLifecycle()
-  if (!localStorage.getItem(SETTINGS_INIT_FLAG_KEY)) {
-    localStorage.setItem(SETTINGS_INIT_FLAG_KEY, 'true')
+  if (!safeGet(SETTINGS_INIT_FLAG_KEY)) {
+    safeSet(SETTINGS_INIT_FLAG_KEY, 'true')
   }
   settings.apply()
   await configReady

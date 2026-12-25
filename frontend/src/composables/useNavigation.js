@@ -13,6 +13,7 @@ import { useNavPrefs } from './useNavPrefs'
  */
 
 import { NAV_L1_KEY, NAV_L2_KEY } from '../constants/storageKeys.js'
+import { safeGet, safeSet } from '../utils/storage.js'
 const L1_KEY = NAV_L1_KEY
 const L2_KEY = NAV_L2_KEY
 const VIEWS = new Set(['dashboard', 'viewer', 'stats', 'settings'])
@@ -24,12 +25,14 @@ const state = reactive({
   selectedLevel: 'INFO',
   /** 当前服务下选中的主机（多实例部署时切换）；空表示用服务的默认 host */
   activeHost: '',
+  /** 当前在日志窗口中查看的环境 mro 直链下标；-1 表示查看普通服务 */
+  mroIndex: -1,
   /** 地址栏中的历史文件名（可选） */
   routeFile: '',
   /** 设置页激活板块（可选，?view=settings&section=update） */
   settingsSection: '',
-  navL1Collapsed: localStorage.getItem(L1_KEY) === '1',
-  navL2Collapsed: localStorage.getItem(L2_KEY) === '1',
+  navL1Collapsed: safeGet(L1_KEY) === '1',
+  navL2Collapsed: safeGet(L2_KEY) === '1',
 })
 
 const logs = useLogs()
@@ -46,6 +49,11 @@ const currentHost = computed(() => {
   return svc?.host || hosts[0] || ''
 })
 const mro = computed(() => logs.getMro(state.env))
+const currentMro = computed(() => {
+  const list = mro.value
+  const i = state.mroIndex
+  return Number.isInteger(i) && i >= 0 && i < list.length ? list[i] : null
+})
 const currentEnvInfo = computed(() => logs.envs?.[state.env] ?? {})
 const envKeys = computed(() => Object.keys(logs.envs || {}))
 
@@ -59,13 +67,9 @@ function getLevels(svc) {
   return logs.getLevels(host, svc.app, svc.levels, state.env)
 }
 
-function getServicesForEnv(envKey) {
-  return logs.getServices(envKey)
-}
-
 function persistFlag(key, on) {
   try {
-    const write = () => localStorage.setItem(key, on ? '1' : '0')
+    const write = () => safeSet(key, on ? '1' : '0')
     if (typeof requestIdleCallback === 'function') requestIdleCallback(write)
     else setTimeout(write, 0)
   } catch {}
@@ -86,14 +90,18 @@ function buildQuery() {
   q.set('view', state.view)
   if (state.env) q.set('env', state.env)
   if (state.view === 'viewer') {
-    const svc = logs.getServices(state.env)[state.selectedIdx]
-    if (svc) {
-      q.set('app', svc.app)
-      q.set('host', currentHost.value || svc.host)
-      q.set('level', state.selectedLevel)
-      if (state.routeFile) q.set('file', state.routeFile)
+    if (currentMro.value) {
+      q.set('mro', String(state.mroIndex))
     } else {
-      q.set('level', state.selectedLevel)
+      const svc = logs.getServices(state.env)[state.selectedIdx]
+      if (svc) {
+        q.set('app', svc.app)
+        q.set('host', currentHost.value || svc.host)
+        q.set('level', state.selectedLevel)
+        if (state.routeFile) q.set('file', state.routeFile)
+      } else {
+        q.set('level', state.selectedLevel)
+      }
     }
   }
   if (state.view === 'settings' && state.settingsSection) q.set('section', state.settingsSection)
@@ -142,6 +150,10 @@ function applySearchParams(search = location.search) {
 
     const file = q.get('file')
     state.routeFile = file || ''
+    const mroRaw = q.get('mro')
+    const mroIdx = mroRaw !== null && /^\d+$/.test(mroRaw) ? Number(mroRaw) : -1
+    const mroList = logs.getMro(state.env)
+    state.mroIndex = mroIdx >= 0 && mroIdx < mroList.length ? mroIdx : -1
     const section = q.get('section')
     state.settingsSection = state.view === 'settings' && section ? section : ''
   } finally {
@@ -172,12 +184,15 @@ function reconcileConfigSelection() {
   const hosts = logs.getServiceHosts(svc)
   if (state.activeHost && !hosts.includes(state.activeHost)) state.activeHost = ''
   if (!svc) state.routeFile = ''
+  if (!Number.isInteger(state.mroIndex) || state.mroIndex < 0 || state.mroIndex >= mro.value.length) {
+    state.mroIndex = -1
+  }
   scheduleWriteUrl()
 }
 
 function reload() {
-  state.navL1Collapsed = localStorage.getItem(L1_KEY) === '1'
-  state.navL2Collapsed = localStorage.getItem(L2_KEY) === '1'
+  state.navL1Collapsed = safeGet(L1_KEY) === '1'
+  state.navL2Collapsed = safeGet(L2_KEY) === '1'
   reconcileConfigSelection()
 }
 
@@ -219,6 +234,7 @@ function selectEnv(env) {
   if (env === state.env) return
   state.env = env
   state.selectedIdx = 0
+  state.mroIndex = -1
   state.routeFile = ''
   access.track(access.ACTION.SWITCH_ENV, { env })
   scheduleWriteUrl()
@@ -227,6 +243,7 @@ function selectEnv(env) {
 function selectService(idx) {
   if (idx === state.selectedIdx) return
   state.selectedIdx = idx
+  state.mroIndex = -1
   state.activeHost = logs.getServices(state.env)[idx]?.host || ''
   state.routeFile = ''
   scheduleWriteUrl()
@@ -236,6 +253,7 @@ function selectEnvService(env, idx) {
   const same = env === state.env && idx === state.selectedIdx
   state.env = env
   state.selectedIdx = idx
+  state.mroIndex = -1
   state.activeHost = logs.getServices(env)[idx]?.host || ''
   if (state.view !== 'viewer') state.view = 'viewer'
   if (!same) state.routeFile = ''
@@ -247,6 +265,7 @@ function openLog(idx, level, env = state.env, host = '') {
   const svc = logs.getServices(env)[idx]
   state.env = env
   state.selectedIdx = idx
+  state.mroIndex = -1
   const hosts = logs.getServiceHosts(svc)
   state.activeHost = host && hosts.includes(host) ? host : (svc?.host || '')
   if (LOG_LEVELS.includes(level)) state.selectedLevel = level
@@ -262,6 +281,17 @@ function openLog(idx, level, env = state.env, host = '') {
     // 只有真正打开日志才计入「最近访问」，仅选中模块不记录，避免污染
     prefs.recordRecent(env, svc.app)
   }
+  scheduleWriteUrl()
+}
+
+/** 在日志聚合窗口打开环境 mro 特殊直链（不进入服务 / 收藏 / 最近访问） */
+function openMro(idx, env = state.env) {
+  const list = logs.getMro(env)
+  if (!Number.isInteger(idx) || idx < 0 || idx >= list.length) return
+  state.env = env
+  state.mroIndex = idx
+  state.routeFile = ''
+  state.view = 'viewer'
   scheduleWriteUrl()
 }
 
@@ -296,10 +326,10 @@ const instance = Object.assign(state, {
   currentService,
   currentHost,
   mro,
+  currentMro,
   currentEnvInfo,
   envKeys,
   getLevels,
-  getServicesForEnv,
   setView,
   setSettingsSection,
   openSettingsSection,
@@ -309,6 +339,7 @@ const instance = Object.assign(state, {
   selectService,
   selectEnvService,
   openLog,
+  openMro,
   setHost,
   setLevel,
   setRouteFile,

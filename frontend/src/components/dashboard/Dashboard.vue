@@ -208,16 +208,31 @@
             <h3>MRO 直链</h3>
             <span class="ui-chip">{{ nav.mro.length }}</span>
           </div>
-          <span class="mro-hint">无需账号 · 悬停查看完整地址</span>
+          <span class="mro-hint">点击在日志窗口查看 · 悬停查看完整地址</span>
         </header>
         <div class="mro-chips">
-          <el-tooltip v-for="m in nav.mro" :key="m.label" :content="m.url" placement="top" :show-after="300">
-            <a class="mro-chip" :href="m.url" target="_blank">
-              <el-icon><Link /></el-icon>
-              <span>{{ m.label }}</span>
-              <span class="mro-arrow" aria-hidden="true">↗</span>
-            </a>
-          </el-tooltip>
+          <div v-for="(m, idx) in nav.mro" :key="m.label" class="mro-chip-wrap">
+            <el-tooltip :content="m.url" placement="top" :show-after="300">
+              <button
+                type="button"
+                class="mro-chip"
+                :title="`在日志窗口查看 ${m.label}`"
+                @click="nav.openMro(idx, nav.env)"
+              >
+                <el-icon><Link /></el-icon>
+                <span>{{ m.label }}</span>
+                <span class="mro-arrow" aria-hidden="true">→</span>
+              </button>
+            </el-tooltip>
+            <a
+              class="mro-out"
+              :href="m.url"
+              target="_blank"
+              rel="noopener noreferrer"
+              :aria-label="`新标签打开 ${m.label}`"
+              title="新标签打开原地址"
+            >↗</a>
+          </div>
         </div>
       </section>
     </template>
@@ -254,6 +269,8 @@ import { useNavigation } from '../../composables/useNavigation'
 import { useToast } from '../../composables/useToast'
 import { useAccessLog } from '../../composables/useAccessLog'
 import { levelTagType } from '../../constants/logLevels'
+import { copyToClipboard } from '../../utils/clipboard'
+import { formatBytes } from '../../utils/format'
 
 const logs = useLogs()
 const nav = useNavigation()
@@ -359,6 +376,7 @@ onMounted(() => {
 
 async function probeEnv() {
   if (probing.value) return
+  const envKey = nav.env
   const n = nav.services.length
   if (!n) {
     toast.warn('当前环境无模块')
@@ -367,7 +385,7 @@ async function probeEnv() {
   probing.value = true
   let hintAt = 0
   try {
-    const r = await logs.discoverEnvLevels(nav.env, {
+    const r = await logs.discoverEnvLevels(envKey, {
       force: true,
       onProgress: ({ done, total }) => {
         const now = Date.now()
@@ -380,7 +398,7 @@ async function probeEnv() {
       ? `，失败 ${r.fail}` + (r.failed?.length ? `：${r.failed.slice(0, 5).join('、')}${r.failed.length > 5 ? '…' : ''}` : '')
       : ''
     toast.success(
-      `探测完成（${nav.env}）`,
+      `探测完成（${envKey}）`,
       `成功 ${r.ok} / 共 ${r.total}` + failHint,
     )
   } catch (e) {
@@ -390,20 +408,24 @@ async function probeEnv() {
   }
 }
 
-function copyUrls(item) {
+async function copyUrls(item) {
+  const envKey = nav.env
   const urls = Object.values(item.levelUrls).join('\n')
   if (!urls) {
     toast.warn('无可复制的级别链接', '请先探测，或该目录无业务日志')
     return
   }
-  navigator.clipboard?.writeText(urls).then(() => {
+  try {
+    await copyToClipboard(urls)
     toast.success('已复制全部日志链接')
     access.track(access.ACTION.COPY_LINKS, {
-      env: nav.env,
+      env: envKey,
       module: item.svc.module || '',
       app: item.svc.app || '',
     })
-  })
+  } catch (e) {
+    toast.error('复制失败', e?.message || String(e))
+  }
 }
 
 function downloadKey(item, lv) {
@@ -415,10 +437,7 @@ function isDownloading(item, lv) {
 }
 
 function fmtBytes(n) {
-  const b = Number(n) || 0
-  if (b < 1024) return `${b} B`
-  if (b < 1048576) return `${(b / 1024).toFixed(1)} KB`
-  return `${(b / 1048576).toFixed(1)} MB`
+  return formatBytes(n)
 }
 
 async function downloadLevel(item, lv) {
@@ -788,26 +807,43 @@ a.ui-icon-btn { text-decoration: none }
 .mro-title h3 { margin: 0; font-size: 14px; font-weight: 700; color: var(--t1) }
 .mro-hint { font-size: var(--fs-xs); color: var(--t3) }
 .mro-chips { display: flex; flex-wrap: wrap; gap: var(--sp-2) }
-.mro-chip {
+.mro-chip-wrap {
   display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  padding: 7px 12px;
-  border-radius: var(--r-pill);
+  align-items: stretch;
   border: 1px solid var(--bd);
+  border-radius: var(--r-pill);
   background: var(--s2);
-  color: var(--t2);
-  font-size: var(--fs-sm);
-  font-weight: 600;
-  text-decoration: none;
+  overflow: hidden;
   transition: all var(--dur) var(--ease);
 }
-.mro-chip:hover {
-  color: var(--ac);
+.mro-chip-wrap:hover {
   border-color: color-mix(in srgb, var(--ac) 40%, var(--bd));
   background: var(--surf-hover);
   transform: translateY(-1px);
 }
+.mro-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 8px 7px 12px;
+  border: 0;
+  background: transparent;
+  color: var(--t2);
+  font-family: inherit;
+  font-size: var(--fs-sm);
+  font-weight: 600;
+  cursor: pointer;
+}
+.mro-chip:hover { color: var(--ac) }
+.mro-out {
+  display: grid;
+  place-items: center;
+  padding: 0 10px 0 6px;
+  color: var(--t3);
+  font-size: 12px;
+  text-decoration: none;
+}
+.mro-out:hover { color: var(--ac) }
 .mro-arrow { opacity: .6; font-size: 12px }
 
 /* ── 下载浮条 ── */

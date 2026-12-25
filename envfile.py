@@ -19,7 +19,7 @@ def load_env(path: str | Path | None = None, *, override: bool = False) -> Path 
         return None
 
     try:
-        text = env_path.read_text(encoding='utf-8')
+        text = env_path.read_text(encoding='utf-8-sig')
     except Exception:
         return None
 

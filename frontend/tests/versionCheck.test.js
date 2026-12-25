@@ -5,6 +5,10 @@ import {
   isUpdateAvailable, shouldRecheck, parseCheckCache,
   parseUpdateCheckCache, isActiveUpdatePhase, isTerminalUpdatePhase,
 } from '../src/utils/versionCheck.js'
+import {
+  VERSION_CHECK_TTL_MS,
+  VERSION_CHECK_INTERVAL_MS,
+} from '../src/constants/timing.js'
 
 test('规整版本：去 v 前缀、补零、保留预发布、丢弃 build 元数据', () => {
   assert.equal(normalizeVersion('v1.0.2'), '1.0.2')
@@ -77,6 +81,12 @@ test('缓存 TTL 边界与异常时间', () => {
   assert.equal(shouldRecheck(0, now, ttl), true)
   assert.equal(shouldRecheck(now + 1, now, ttl), true)
   assert.equal(shouldRecheck('bad', now, ttl), true)
+})
+
+test('自动更新检查节奏：启动即查，页面常驻每天复查且晚于缓存 TTL', () => {
+  assert.equal(VERSION_CHECK_TTL_MS, 60 * 60 * 1000)
+  assert.equal(VERSION_CHECK_INTERVAL_MS, 24 * 60 * 60 * 1000)
+  assert.ok(VERSION_CHECK_INTERVAL_MS > VERSION_CHECK_TTL_MS, '每日复查不会被 1 小时缓存拦截')
 })
 
 test('缓存脏数据按无缓存处理', () => {

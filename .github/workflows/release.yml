@@ -24,6 +24,13 @@ jobs:
         with:
           python-version: "3.12"
 
+      - name: Verify tag matches VERSION
+        run: |
+          VERSION="$(tr -d '\r\n ' < VERSION)"
+          test "v$VERSION" = "$GITHUB_REF_NAME" || {
+            echo "Tag $GITHUB_REF_NAME does not match VERSION=v$VERSION"; exit 1;
+          }
+
       - name: Install frontend dependencies
         working-directory: frontend
         run: npm ci

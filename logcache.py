@@ -11,6 +11,7 @@
 """
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 import sqlite3
@@ -92,11 +93,26 @@ def load_config(path: Path = CONFIG_FILE) -> dict:
     }
 
 
+_WIN_RESERVED = {
+    "CON", "PRN", "AUX", "NUL",
+    *(f"COM{i}" for i in range(1, 10)),
+    *(f"LPT{i}" for i in range(1, 10)),
+}
+
+
 def _safe_segment(text: str) -> str:
-    """把 host / app / 文件名压成安全的单层路径片段。"""
+    """把 host / app / 文件名压成安全的单层路径片段（含 Windows 保留名兜底）。"""
     name = str(text or "").strip().replace("\\", "_").replace("/", "_")
-    name = name.replace("..", "_").replace(":", "_")
-    return name[:120] or "_"
+    name = name.replace("..", "_").replace(":", "_").rstrip(" .")
+    name = name[:120]
+    if not name or name.upper() in _WIN_RESERVED:
+        name = "_" + name
+    return name or "_"
+
+
+def _escape_like(text: str) -> str:
+    """转义 SQLite LIKE 通配符（配合 ESCAPE '\\' 使用），避免 host/app 中的 _ 越界匹配。"""
+    return text.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
 
 
 class LogCache:
@@ -130,8 +146,10 @@ class LogCache:
         if len(parts) < 4:
             parts = parts + ["_"] * (4 - len(parts))
         host, app, filename, tail = parts[0], parts[1], "|".join(parts[2:-1]), parts[-1]
-        return self.root / _safe_segment(host) / _safe_segment(app) / "{}.tail{}".format(
-            _safe_segment(filename), tail
+        # 追加 key 摘要：避免截断/字符替换后不同 key 映射到同一文件互相覆盖
+        digest = hashlib.sha1(key.encode("utf-8")).hexdigest()[:12]
+        return self.root / _safe_segment(host) / _safe_segment(app) / "{}.{}.tail{}".format(
+            _safe_segment(filename), digest, _safe_segment(tail)
         )
 
     def _conn(self) -> sqlite3.Connection:
@@ -202,9 +220,11 @@ class LogCache:
         if len(data) > self.max_file_bytes:
             return False
         path = self.path_for(key)
+        tmp = path.with_name(
+            "{}.part.{}.{}".format(path.name, os.getpid(), threading.get_ident())
+        )
         try:
             path.parent.mkdir(parents=True, exist_ok=True)
-            tmp = path.with_name(path.name + ".part")
             with open(tmp, "wb") as f:
                 f.write(data)
                 f.flush()
@@ -215,7 +235,7 @@ class LogCache:
             return True
         except Exception:
             try:
-                path.with_name(path.name + ".part").unlink(missing_ok=True)
+                tmp.unlink(missing_ok=True)
             except OSError:
                 pass
             return False
@@ -324,8 +344,8 @@ class LogCache:
                 if prefix:
                     rows = conn.execute(
                         "SELECT key, size, total_size, last_access FROM entries "
-                        "WHERE key LIKE ? ORDER BY last_access DESC",
-                        (prefix.replace("%", r"\%") + "%",),
+                        "WHERE key LIKE ? ESCAPE '\\' ORDER BY last_access DESC",
+                        (_escape_like(prefix) + "%",),
                     ).fetchall()
                 else:
                     rows = conn.execute(

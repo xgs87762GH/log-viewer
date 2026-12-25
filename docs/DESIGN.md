@@ -44,12 +44,17 @@
 | `utils/versionCheck.js` | 语义化版本解析 / 比较、最新 tag 选取、更新检查缓存解析与更新阶段判定 |
 | `utils/logsConfig.js` | 环境 / 服务配置纯领域函数：草稿、校验与不可变增删改 |
 | `utils/configError.js` | 配置后端错误文案（导入导出与服务管理共用） |
+| `utils/storage.js` | localStorage / sessionStorage 容错封装（`safeGet` / `safeSet` / `safeGetJson`），隐私模式与配额满不抛异常 |
+| `utils/clipboard.js` / `utils/format.js` | 剪贴板写入与字节数格式化（日志窗口、上下文弹窗、仪表盘、历史栏共用，禁止各组件重复实现） |
 | `constants/versionCheck.js` | 更新 API 路径、发布页链接与阶段文案常量 |
-| `composables/useConfigTransfer.js` | 配置导入导出编排：按 `SECTION_DEFS` 遍历读写 |
-| `composables/useVersionCheck.js` | 版本检查编排：调用 `/api/update/check`、1 小时缓存、请求去重、失败静默降级 |
+| `composables/useConfigTransfer.js` | 配置导入导出编排：按 `SECTION_DEFS` 遍历读写；设置段含 `logTheme` / `logColors`；导入服务配置后刷新 `useLogsConfigAdmin` 内存副本 |
+| `composables/useVersionCheck.js` | 版本检查编排：启动时调用 `/api/update/check`、1 小时缓存、请求去重、页面常驻每 24 小时复查、切回标签页按缓存补查、失败静默降级 |
 | `composables/useLogsConfigAdmin.js` | 环境 / 服务配置编排：读写 `/api/config/*`、保存后热重载与导航校正 |
+| `composables/useLogCache.js` / `useNavPrefs.js` | 本地磁盘缓存用量状态 / 导航收藏与最近访问状态 |
 | `config_store.py` | 后端配置仓库：读取、结构校验、备份、原子写与导入（`ConfigStore`） |
-| `updater.py` | 自更新服务端：检查 Release、下载校验、安全解压、备份、原子替换、健康检查与回滚 |
+| `logcache.py` | 归档日志尾部磁盘缓存：path 含 key 摘要防碰撞、LIKE 转义、并发独立 `.part`、LRU 与 TTL |
+| `updater.py` | 自更新服务端：检查 Release、下载校验、安全解压、备份、原子替换、健康检查与回滚；`read_version` 是全项目版本读取唯一实现 |
+| `access_store.py` / `procutil.py` / `envfile.py` | SQLite 访问记录 / 进程端口查询 / `.env` 加载（兼容 BOM） |
 
 ## 状态唯一来源
 
@@ -59,7 +64,7 @@
 
 - `useNavigation`：视图 / 环境 / 服务 / 级别 / 文件 / 设置板块；地址栏双向同步，刷新可还原；侧栏「有更新」经 `openSettingsSection('update')` 直达更新板块；`reload()` 在校验/配置变更后校正已失效的环境、服务、主机与文件选择。
 - 配置管理分层（Store + 领域纯函数 + 编排）：后端 `ConfigStore` 注入根目录便于测试，集中校验与原子写；前端 `utils/logsConfig.js` 不碰 Vue/DOM/网络，保留未暴露扩展字段并基于结构共享做不可变更新；`useLogsConfigAdmin` 负责网络与热重载，组件只做表单与渲染。新增字段时只改领域函数与表单，不扩散到网络层。
-- `useLogs`：配置、URL 构造、拉正文、目录探测。**构造 URL 与缓存键必须显式传 `envKey`**；索引按模块持久化，打开时只判断「今日是否已刷新」，失败不抹掉旧索引；日志正文无轮询，只在打开 / 切换 / 刷新时拉取。
+- `useLogs`：配置、URL 构造、拉正文、目录探测。**构造 URL 与缓存键必须显式传 `envKey`**；索引按模块持久化，打开时只判断「今日是否已刷新」，失败不抹掉旧索引；日志正文无轮询，只在打开 / 切换 / 刷新时拉取；`loadConfig` / `reloadConfig` 失败时保留已有配置并记录 `error`，不得清空为默认空配置。
 - `useLogViewFilters` 与 `useLogSearchTools` 严格隔离：过滤词进 `includeTerms` / `excludeTerms` 并触发 Worker 过滤；**高亮词与查找词绝不混入过滤条件**，只负责染色与定位。
 - `useSettings`：配置持久化 + 写入 CSS 变量；`needsReload` 只比较 `maxLines` / `tailMB`。
 - 下载 URL 只由 `useLogs.buildDownloadUrl` 构造，组件不得直连 LogIndex；保存名统一由 `utils/downloadName.js` 生成（配置的中文环境 `label` / 项目 / 级别），并同步给后端附件头。
@@ -69,7 +74,7 @@
 - 置顶/置底按钮常驻状态栏最右（`margin-left: auto`），只做一次性平滑滚动，不读写「自动滚动到末尾」设置；禁用态由 `utils/logScrollState.js` 的 `isAtTop` / `isAtBottom` 判定（2px 容差）。
 - `useConfigTransfer` 只做编排：段的形状、作用域、存储键与预览摘要都声明在 `utils/configBundle.js` 的 `SECTION_DEFS`（**新增配置段只改这一处**），落盘在 `utils/logDownload.js`；服务端段走 `/api/config/*`（白名单），本地段走 localStorage，**凭据永不入归档**。
 - 配置分区独立于设置草稿：导入必须先预览并逐项勾选，确认后才写入；服务端写回前必须备份。
-- 本地存储键一律从 `constants/storageKeys.js` 导入（原模块可 re-export 保持调用方不变），不得在组件 / composable 里写裸字符串。
+- 本地存储键一律从 `constants/storageKeys.js` 导入（原模块可 re-export 保持调用方不变），不得在组件 / composable 里写裸字符串；读写一律经 `utils/storage.js` 容错，不直接调用 `localStorage.getItem`。
 
 ## 功能目录
 
@@ -104,6 +109,7 @@ App 外壳
 - 静态 token、`Element Plus` 桥接与可复用原子类只在 `global.css`：`.ui-eyebrow` / `.ui-grad-text` / `.ui-surface` / `.ui-kpi*` / `.ui-chip*` / `.ui-dot*` / `.ui-icon-btn` / `.ui-empty*` / `.ui-toolbar-group` / `.ui-divider-v`。
 - 图标按钮必须同时有 `el-tooltip` 与 `aria-label`；所有交互元素保留 `focus-visible`。
 - 上下文弹窗高度自适应：弹窗 `max-height: calc(100vh - 3vh - 20px)`，标题与操作条固定，日志区 `flex: 1` 占满剩余高度；遮罩层锁定 `overflow: hidden`，禁止整窗随页面滚动。
+- 环境 `mro` 是单 URL 的特殊日志源：点击后在日志窗口内用 `/api/proxy?url=...&tail=...&noauth=1` 按尾部读取并复用日志渲染 / 过滤能力，不做目录探测、级别、归档与收藏 / 最近访问；`useNavigation.mroIndex` / `currentMro` 负责选择与地址栏 `?view=viewer&env=...&mro=<idx>` 同步，切回普通服务或切换环境时清空。
 - 多实例服务：`services[].host` 是默认主机，`services[].hosts` 列出全部主机；导航层的 `currentHost` 是唯一请求主机来源（`getLevels`、`buildLogUrl`、索引 key 都按它），禁止直接读 `svc.host` 拼请求。切换主机等同切换日志源：清空文件选择、按当前主机重新探测目录。历史文件一律按更新时间倒序（活跃置顶 → 日期降序 → 序号降序），排序统一走 `utils/logFileFilter.js`，不在组件里重复实现。
 - 仪表盘按「服务 → 实例」两级展示：`.`svc-group` 为服务分组，组头只出现一次，组内 `.svc-card` 对应 `hosts` 中的一台；卡片的级别、大小、目录、下载与探测状态都必须按该实例计算，不允许回退到 `svc.host`。进入日志页时通过 `openLog(idx, level, env, host)` 把实例带过去。
 - 日志行数不再设上限：`getFetchLimits().maxLines` 恒为 0，实际行数由 `tailMB` 决定；状态栏只统计行数，不再显示「行数上限」。
@@ -116,7 +122,7 @@ App 外壳
 - 全局快捷键在 `keep-alive` 下仍会触发，处理前必须判断当前处于 `viewer` 视图。
 - `keep-alive` 隐藏时容器宽高为 0：任何测量前必须判可见，尺寸变化用 `ResizeObserver` 兜住侧栏折叠 / 抽屉开合 / 窗口缩放；`onActivated` 必须重测并把逻辑滚动位置夹紧后写回 DOM，否则虚拟列表窗口错位出现空白。
 - 行高只由 `visualLines × baseRowH` 决定；`wrapCols` 的单字符宽度用与 `.ln .tx` 同字体的 DOM 探针实测，不用 `fontSize × 0.62` 经验值（会系统性多算一整行）。
-- 高亮 HTML 缓存键要包含过滤词、高亮词与查找词；`viewRows` 用 `shallowRef` 避免深度代理。
+- 高亮 HTML 缓存键要包含过滤词、高亮词与查找词，容量有界且按 LRU 淘汰最久未用（不清空整表）；`viewRows` 用 `shallowRef` 避免深度代理。
 - 设置分区按 `SETTINGS_SECTIONS` 的 `component` 字段动态挂载（`<component :is>` + 按 `props` 声明装配入参）；新增分区只需加常量项与一个 `Settings*.vue`，不改模板、图标映射与测试。
 - **绝对禁止对日志服务器（LogIndex）做定时轮询**：日志正文只在用户操作时请求一次，目录索引最多按天软刷新一次，`/api/proxy` 不做重试与预取。上游是内网服务，高频请求会把它打挂。仅本机 `/api/access/*` 统计接口允许定时刷新，且切走视图必须停止。
 
@@ -124,7 +130,7 @@ App 外壳
 
 1. 只改配置？→ 只动 `config/logs.json`。
 2. 导航 / 界面？→ 共享状态先落 composable，纯展示才写组件。
-3. 拉取 / 尾部 / 行数上限？→ 改 `useLogs` + `useSettings`，不要在 Vue 里写死。
+3. 拉取 / 尾部大小 / 行数？→ 改 `useLogs` + `useSettings`，不要在 Vue 里写死。
 4. 不引入全局状态库（Pinia / Vuex），除非 composable 明显不够用。
 5. 注释简短，解释「为什么」与边界，不复述代码。
 6. 架构或导航变化 → 同步 `docs/SYSTEM.md`；功能变化 → `docs/FEATURES.md`；链路变化 → `docs/DATA-FLOW.md`。
@@ -135,7 +141,7 @@ App 外壳
 ## 反模式
 
 - 组件里直接请求 LogIndex 地址（绕过代理）。
-- 默认把看过的日志文件写到磁盘；把日志正文塞进 localStorage。
+- 把活跃文件或任意日志默认写盘；磁盘缓存只允许归档文件的尾部片段（`logcache.py`），且必须可通过 `config/cache.json` 关闭；把日志正文塞进 localStorage。
 - 把 L1 视图切换与 L2 模块树揉进一个巨型模板。
 - 静默硬上限且忽略用户设置（要么写进设置，要么写明）。
 - 主题色板或目录 HTML 解析放进 composable。
@@ -145,6 +151,7 @@ App 外壳
 - 正文缓存键漏掉 `envKey` 或 `maxLines` / `tailMB`，导致跨环境或改设置后复用错误内容。
 - 在两处硬编码同一个存储键，或按分区 id 写 `v-if` 分支链。
 - 把配置段清单散落在归档、编排、摘要与界面四处。
+- 后端读取 `VERSION` 各写一套或硬编码兜底版本；统一调用 `updater.read_version`（`utf-8-sig`）。
 
 ## 相关文档
 

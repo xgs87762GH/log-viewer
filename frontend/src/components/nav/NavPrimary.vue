@@ -4,13 +4,14 @@
       <span class="logo" title="日志中心" aria-hidden="true"><i /><i /><i /></span>
       <div v-show="!nav.navL1Collapsed" class="brand">
         <span class="title">日志中心</span>
-        <span class="ver ui-chip" :title="versionTitle">v{{ APP_VERSION }}</span>
+        <span class="ver ui-chip" :class="{ 'ver--update': update.status === 'available' }" :title="versionTitle">v{{ APP_VERSION }}</span>
         <button
           v-if="update.status === 'available'"
           type="button"
           class="upd ui-chip ui-chip--warn"
           :title="`发现新版本 v${update.latest}（当前 v${APP_VERSION}），点击前往更新`"
           :aria-label="`发现新版本 v${update.latest}，前往更新`"
+          aria-live="polite"
           @click="openUpdate"
         >
           <i class="ui-dot ui-dot--warn" aria-hidden="true" /> 有更新 v{{ update.latest }}
@@ -45,9 +46,9 @@
 /**
  * NavPrimary —— 第一栏
  * 收起不做 width 过渡，避免右侧日志区连续 reflow 卡顿。
- * 版本旁的更新提示由 useVersionCheck 在页面加载时检查，失败静默。
+ * 版本旁的更新提示由 useVersionCheck 启动时检查并每天自动复查，失败静默。
  */
-import { computed, onMounted } from 'vue'
+import { computed, onBeforeUnmount, onMounted } from 'vue'
 import { DArrowLeft, DArrowRight } from '@element-plus/icons-vue'
 import { useNavigation } from '../../composables/useNavigation'
 import { useVersionCheck } from '../../composables/useVersionCheck'
@@ -69,11 +70,15 @@ const versionTitle = computed(() => {
 
 /** 窄屏首屏默认收起导航，拓宽主内容区（仅首次，不覆盖用户之后的手动展开） */
 onMounted(() => {
-  update.check()
+  update.start?.()
   if (typeof window === 'undefined' || !window.matchMedia) return
   if (!window.matchMedia('(max-width: 900px)').matches) return
   if (!nav.navL1Collapsed) nav.toggleNavL1()
   if (nav.view === 'viewer' && !nav.navL2Collapsed) nav.toggleNavL2()
+})
+
+onBeforeUnmount(() => {
+  update.stop?.()
 })
 </script>
 
@@ -133,6 +138,10 @@ onMounted(() => {
   font-size: 10px;
   font-variant-numeric: tabular-nums;
   color: var(--t3);
+}
+.ver--update {
+  color: var(--warn);
+  border-color: color-mix(in srgb, var(--warn) 45%, var(--bd));
 }
 .upd {
   align-self: flex-start;

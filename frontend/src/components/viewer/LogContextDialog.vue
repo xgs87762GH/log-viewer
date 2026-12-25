@@ -54,6 +54,7 @@ import { createWindow, expandWindow } from '../../utils/logContextWindow'
 import { clampContextConfig } from '../../constants/logContextConfig'
 import { useToast } from '../../composables/useToast'
 import { useAccessLog } from '../../composables/useAccessLog'
+import { copyToClipboard } from '../../utils/clipboard'
 
 const props = defineProps({
   modelValue: { type: Boolean, default: false },
@@ -151,8 +152,7 @@ async function copyText(text, okMsg) {
     return
   }
   try {
-    if (!navigator.clipboard?.writeText) throw new Error('剪贴板不可用')
-    await navigator.clipboard.writeText(text)
+    await copyToClipboard(text)
     toast.success(okMsg)
   } catch (e) {
     toast.error('复制失败', e?.message || String(e))

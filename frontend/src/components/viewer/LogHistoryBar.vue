@@ -58,6 +58,7 @@
 /** 历史文件区：从 LogViewer 顶部搬入抽屉，状态仍由父组件持有 */
 import { computed } from 'vue'
 import { Refresh } from '@element-plus/icons-vue'
+import { formatMegabytes } from '../../utils/format'
 
 const props = defineProps({
   dateFilter: { type: String, default: '' },
@@ -91,10 +92,7 @@ function optionLabel(f) {
 }
 
 function fmtMB(n) {
-  const v = Number(n) || 0
-  return v >= 1024 ** 3
-    ? `${(v / 1024 ** 3).toFixed(1)} GB`
-    : `${Math.round(v / 1024 ** 2)} MB`
+  return formatMegabytes(n)
 }
 
 /** 当前尾部区间下可命中的文件数（与下拉里的「本地」标记一致） */

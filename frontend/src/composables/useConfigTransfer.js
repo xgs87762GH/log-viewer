@@ -15,8 +15,10 @@ import {
 import { saveChunksAsFile } from '../utils/logDownload'
 import { WORDWRAP_FLAG_KEY } from '../constants/storageKeys.js'
 import { APP_VERSION } from '../constants/version'
+import { safeGet, safeGetJson, safeSet } from '../utils/storage.js'
 import { useSettings } from './useSettings.js'
 import { useLogs } from './useLogs.js'
+import { useLogsConfigAdmin } from './useLogsConfigAdmin.js'
 import { useNavigation } from './useNavigation.js'
 import { useLogSearchTools } from './useLogSearchTools.js'
 import { useLogViewFilters } from './useLogViewFilters.js'
@@ -24,50 +26,51 @@ import { useLogViewFilters } from './useLogViewFilters.js'
 let instance = null
 
 function readJson(key, fallback) {
-  try {
-    const raw = localStorage.getItem(key)
-    return raw ? JSON.parse(raw) : fallback
-  } catch {
-    return fallback
-  }
+  return safeGetJson(key, fallback)
 }
 
 function writeRaw(key, value) {
-  try {
-    localStorage.setItem(key, value)
-    return true
-  } catch {
-    return false
-  }
+  return safeSet(key, value)
+}
+
+/** 设置段快照：站点主题与日志主题（含自定义色板）都在归档内往返 */
+function readSettingsSnapshot(cfg) {
+  return JSON.parse(JSON.stringify({
+    theme: cfg.theme,
+    colors: cfg.colors,
+    logTheme: cfg.logTheme,
+    logColors: cfg.logColors,
+    fonts: cfg.fonts,
+    sizes: cfg.sizes,
+    behavior: cfg.behavior,
+  }))
 }
 
 /** 读本地段：按 descriptor.storage.kind 分派，新增普通 json 段无需改这里 */
 function readLocalSection(def) {
   const st = def.storage
   if (st.kind === 'settings') {
-    const cfg = useSettings().cfg
-    return JSON.parse(JSON.stringify({
-      theme: cfg.theme,
-      colors: cfg.colors,
-      fonts: cfg.fonts,
-      sizes: cfg.sizes,
-      behavior: cfg.behavior,
-    }))
+    return readSettingsSnapshot(useSettings().cfg)
   }
   if (st.kind === 'flags') {
     return Object.fromEntries(
-      Object.entries(st.fields).map(([field, key]) => [field, localStorage.getItem(key) || '']),
+      Object.entries(st.fields).map(([field, key]) => [field, safeGet(key, { fallback: '' })]),
     )
   }
   if (st.kind === 'json') return readJson(st.key, def.shape === 'array' ? [] : null)
   return null
 }
 
-/** 缺字段由默认值补齐，保证 commit 后是完整 cfg */
+/**
+ * 缺字段由默认值补齐，保证 commit 后是完整 cfg。
+ * logTheme / logColors 缺省时保持旧的默认（auto + null），兼容旧归档（其 settings 无这两字段）。
+ */
 function withDefaults(snap, defaults) {
   return {
     theme: snap?.theme ?? defaults.theme,
     colors: { ...defaults.colors, ...(snap?.colors || {}) },
+    logTheme: snap?.logTheme ?? defaults.logTheme,
+    logColors: snap?.logColors ?? defaults.logColors,
     fonts: { ...defaults.fonts, ...(snap?.fonts || {}) },
     sizes: { ...defaults.sizes, ...(snap?.sizes || {}) },
     behavior: { ...defaults.behavior, ...(snap?.behavior || {}) },
@@ -191,7 +194,11 @@ async function importConfig(bundle, selected = []) {
 
   // 本地段 / 服务配置已落盘：持有内存副本的 composable 立即重载，导入即生效
   try {
-    if (body.logs) await useLogs().reloadConfig?.()
+    if (body.logs) {
+      await useLogs().reloadConfig?.()
+      // 服务管理面板的内存配置同步刷新，避免随后保存时用旧配置覆盖刚导入的内容
+      await useLogsConfigAdmin().load?.({ force: true })
+    }
     useNavigation().reload?.()
     useLogSearchTools().reload?.()
     useLogViewFilters().reload?.()

@@ -7,7 +7,7 @@
 | 层次 | 技术 |
 | --- | --- |
 | 前端 | Vue 3 + Vite + Element Plus（按需引入） |
-| 后端 | `server.py`，单进程托管构建产物、代理、下载、访问统计与更新 API；`config_store.py` 负责配置文件校验/备份/原子写；`updater.py` 独立进程执行自更新 |
+| 后端 | `server.py`，单进程托管构建产物、代理、下载、访问统计与更新 API；`config_store.py` 负责配置文件校验/备份/原子写；`logcache.py` 负责归档尾部落盘缓存；`updater.py` 独立进程执行自更新 |
 | 配置 | `config/logs.json`、`config/access.json`、根目录 `.env` |
 | 数据 | 日志来自远端 LogIndex 服务；访问统计存 SQLite `data/access.db` |
 | 运维 | `manage.py` / `manage.bat` |
@@ -44,7 +44,7 @@ flowchart TD
 
 - `App.vue` 用 `keep-alive` + `defineAsyncComponent` 分发，二级导航**仅在 `viewer` 挂载**。
 - 一级导航四项：仪表盘 / 日志聚合 / 统计 / 设置；两级侧栏可分别折叠（本地持久化）。
-- 地址栏 `?view=&env=&app=&host=&level=&file=` 双向同步，刷新与分享可还原，见 `useNavigation.js`。
+- 地址栏 `?view=&env=&app=&host=&level=&file=&mro=&section=` 双向同步，刷新与分享可还原，见 `useNavigation.js`。
 
 ## 目录
 
@@ -52,24 +52,26 @@ flowchart TD
 frontend/src/
 ├── App.vue / main.js
 ├── components/
-│   ├── nav/          # NavPrimary / NavSecondary / NavViewSwitch / NavEnvModuleTree
+│   ├── nav/          # NavPrimary / NavSecondary / NavViewSwitch / NavEnvModuleTree / NavModuleItem
 │   ├── viewer/       # LogViewer、LogFilterBar、LogFoldBar、LogContextDialog
-│   │                 # LogToolsDrawer、LogHighlightBar、LogFindBar、LogHistoryBar
+│   │                 # LogToolsDrawer、LogHighlightBar、LogFindBar、LogHistoryBar、LogScrollNav
 │   ├── dashboard/    # Dashboard
 │   ├── stats/        # AccessStats
-│   └── settings/     # SettingsPage + Appearance / Typography / Behavior / Services / ConfigTransfer / Update
-├── composables/      # useLogs / useNavigation / useSettings / useLogViewFilters
-│                     # useLogSearchTools / useConfigTransfer / usePresence / useAccessLog / useToast
-│                     # useVersionCheck / useLogsConfigAdmin
-├── constants/        # logLevels / logFileRules / logHighlightRules / logContextConfig
+│   └── settings/     # SettingsPage + Appearance(SettingsSiteTheme/SettingsLogTheme) / Typography
+│                     # / Behavior / Services / ConfigTransfer / Update
+├── composables/      # useLogs / useNavigation / useNavPrefs / useSettings / useLogViewFilters
+│                     # useLogSearchTools / useLogCache / useConfigTransfer / useLogsConfigAdmin
+│                     # usePresence / useAccessLog / useToast / useVersionCheck
+├── constants/        # logLevels / logFileRules / logHighlightRules / logContextConfig / logLimits
 │                     # themes / timing / settingsOptions / logSearchTools / version
 │                     # storageKeys（所有本地存储键的唯一来源）/ versionCheck
 ├── utils/            # apiClient / logParser / logEntries / logViewRows / logProcessClient
 │                     # logFilterMatch / logSqlFilter / logFind / logVirtualLayout / logFileIndex
+│                     # logFileFilter / logScrollState
 │                     # highlightTerms / toolDrawerState / filterHistory / logDownload
-│                     # logContextWindow / logTextMetrics / dirListing / logTime
-│                     # serviceHosts / color
-│                     # downloadName / configBundle / versionCheck / logsConfig / configError
+│                     # logContextWindow / logTextMetrics / logTime / dirListing
+│                     # serviceHosts / color / format / clipboard / storage
+│                     # downloadName / configBundle / versionCheck / logsConfig / configError / navPrefs
 ├── workers/          # logProcess.worker.js
 └── styles/           # global.css（静态 token、UI 原子类、v-html 样式）
 ```
@@ -81,7 +83,7 @@ frontend/src/
 | 端点 | 用途 |
 | --- | --- |
 | `GET /config/logs.json` | 环境与服务配置；`access.json` 明确拒绝对外提供 |
-| `GET /api/proxy?url=&tail=` | 加 Basic Auth 与 `Range: bytes=-N`，流式回传日志尾部与 `X-Total-Size` / `X-Truncated`；归档文件的同区间二次请求命中 `data/logcache`，附 `X-Cache: hit` |
+| `GET /api/proxy?url=&tail=&noauth=1` | 加 Basic Auth 与 `Range: bytes=-N`，流式回传日志尾部与 `X-Total-Size` / `X-Truncated`；`noauth=1` 时不再附加 LogIndex 凭据（MRO 直链使用）；归档文件的同区间二次请求命中 `data/logcache`，附 `X-Cache: hit` |
 | `GET /api/cache/status?host=&app=` | 返回该服务下已缓存的文件（`file/tail/size/totalSize/lastAccess`）与全局用量（`files/bytes/maxBytes`），供前端在文件列表标记「本地」 |
 | `GET /api/download?url=&file=` | 不带 tail，整文件流式下载，带附件头与总大小 |
 | `POST /api/access/hello\|ping\|event` | 在线心跳与操作埋点 |
@@ -98,7 +100,7 @@ frontend/src/
 
 配置管理分层：`config_store.py` 的 `ConfigStore(root)` 统一配置读取、校验、备份与原子写（`server.py` 仅做 HTTP 适配）；前端 `utils/logsConfig.js` 以不可变纯函数完成环境 / 服务草稿校验与增删改，`composables/useLogsConfigAdmin.js` 负责网络编排与热重载，`SettingsServices.vue` 只做渲染交互。`/config/*` 仅允许读取 `config/` 下平铺文件，明确拒绝 `access.json`、路径分隔符与 `..`。
 
-版本检查与自更新：前端只调用同源 `/api/update/check`，由后端直连 GitHub Release（公开只读 API，忽略系统代理），读取 `log-viewer-v<ver>.zip` 与 `release.json` 校验清单；Release 不可用时退回 tags 仅做版本提示（`canUpdate=false`），失败静默降级。检查结果服务端缓存 30 分钟、前端 localStorage 缓存 1 小时。
+版本检查与自更新：前端只调用同源 `/api/update/check`，由后端直连 GitHub Release（公开只读 API，忽略系统代理），读取 `log-viewer-v<ver>.zip` 与 `release.json` 校验清单；Release 不可用时退回 tags 仅做版本提示（`canUpdate=false`），失败静默降级。检查结果服务端缓存 30 分钟、前端 localStorage 缓存 1 小时；页面启动时检查一次，页面常驻每 24 小时自动复查，切回标签页按缓存补查。
 
 自更新由独立进程 `updater.py` 执行，避免服务替换自身文件：停服前先完成下载、sha256 校验、安全解压（拒绝路径穿越 / 绝对路径 / 符号链接 / 压缩炸弹）与备份（`backup/update-<old>-<ts>.zip` + `.json`）；随后停服、原子替换程序文件、启动新版本并轮询 `/api/health` 确认版本；任一步失败自动回滚备份并重启旧版本。`config/{logs,access,cache}.json`、`.env`、`data/`、`backup/`、`.runtime/`、`frontend/node_modules/` 等受保护路径永不覆盖。更新接口**不校验 IP 白名单**，任何页面用户都可经 UI 显式确认后触发；进度与日志写入 `.runtime/update-state.json` / `.runtime/update.log`。
 
@@ -112,11 +114,13 @@ frontend/src/
 | `log_viewer_file_index_v1` | localStorage | 文件名、级别索引与目录页大小，按日软刷新、跨标签失效 |
 | `log_viewer_filter_history` | localStorage | 过滤条件历史（最多 15 条） |
 | `log_viewer_hide_sql_v1` | localStorage | 「隐藏 SQL」快捷过滤开关 |
+| `log_viewer_filter_mode_v1` | localStorage | 过滤包含条件的 AND / OR 模式 |
+| `log_viewer_nav_favorites_v1` / `log_viewer_nav_recents_v1` | localStorage | 二级导航收藏（FIFO 20）与最近访问（LRU 8 条、展示 5 条） |
 | `log_viewer_tools_drawer_v1` | localStorage | 搜索工具抽屉是否固定 |
 | `log_viewer_access_sid` | sessionStorage | 在线会话标识 |
 | `log_viewer_version_check` | localStorage | 后端更新检查结果（版本、说明、包地址、sha256）与检查时间，1 小时缓存 |
 
-日志正文不在表中：它只在内存里短期缓存，详见 [DATA-FLOW.md](DATA-FLOW.md)。
+存储读写统一经 `utils/storage.js` 容错（隐私模式 / 配额满 / 存储不可用时不抛异常）。日志正文不在表中：它只在内存里短期缓存；归档文件尾部片段的磁盘缓存位于 `data/logcache`，详见 [DATA-FLOW.md](DATA-FLOW.md)。
 
 ## 相关文档
 

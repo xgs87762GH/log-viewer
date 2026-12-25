@@ -116,8 +116,9 @@ def verify_dist_assets(stage: Path) -> None:
 
 def stage_project(stage: Path, version: str, asset_name: str) -> int:
     shutil.copytree(HERE, stage, ignore=_ignore, dirs_exist_ok=False)
-    required = ["server.py", "updater.py", "manage.py", "VERSION",
-                "frontend/dist/index.html", "frontend/dist"]
+    required = ["server.py", "updater.py", "manage.py", "config_store.py",
+                "access_store.py", "logcache.py", "procutil.py", "envfile.py",
+                "VERSION", "frontend/dist/index.html", "frontend/dist"]
     for rel in required:
         if not (stage / rel).exists():
             raise SystemExit("发布包缺少必要文件：{}".format(rel))
@@ -182,11 +183,14 @@ def main() -> int:
     asset_name = "log-viewer-v{}.zip".format(version)
     out_dir = Path(args.out)
     out_dir.mkdir(parents=True, exist_ok=True)
-    tmp_root = Path(tempfile.mkdtemp(prefix="log-viewer-release-"))
+    # --stage-only 时把暂存目录留在输出目录下供检查，不放进会被清理的临时目录
+    tmp_root = Path(tempfile.mkdtemp(prefix="log-viewer-release-", dir=str(out_dir)))
     stage = tmp_root / "app"
+    keep_stage = bool(args.stage_only)
     try:
         count = stage_project(stage, version, asset_name)
         if args.stage_only:
+            keep_stage = True
             print("[√] 暂存目录：{}（{} 个文件）".format(stage, count))
             return 0
         out_zip = out_dir / asset_name
@@ -208,7 +212,8 @@ def main() -> int:
         print("    清单:   {}".format(out_dir / "release.json"))
         return 0
     finally:
-        shutil.rmtree(tmp_root, ignore_errors=True)
+        if not keep_stage:
+            shutil.rmtree(tmp_root, ignore_errors=True)
 
 
 if __name__ == "__main__":

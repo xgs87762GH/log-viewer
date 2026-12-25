@@ -21,6 +21,12 @@
           "app": "demo-app",
           "levels": ["INFO", "WARN", "ERROR", "DEBUG", "TRACE"]
         }
+      ],
+      "mro": [
+        {
+          "label": "MRS",
+          "url": "https://mro.example.com/api/v1/mrs/logs/"
+        }
       ]
     },
     "TEST": {

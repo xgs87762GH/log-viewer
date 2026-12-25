@@ -27,9 +27,21 @@ class LogCacheTest(unittest.TestCase):
         key = self.cache.key("10.0.0.1", "app", "a_info.log", 1024)
         self.assertEqual(key, "10.0.0.1|app|a_info.log|1024")
         path = self.cache.path_for(key)
-        self.assertEqual(path.name, "a_info.log.tail1024")
+        self.assertRegex(path.name, r"^a_info\.log\.[0-9a-f]{12}\.tail1024$")
         self.assertEqual(path.parent.name, "app")
         self.assertEqual(path.parent.parent.name, "10.0.0.1")
+        # 截断/替换后可能同名的两个 key 必须落到不同文件
+        k1 = self.cache.key("h", "a", "x" * 130 + "1.log", 8)
+        k2 = self.cache.key("h", "a", "x" * 130 + "2.log", 8)
+        self.assertNotEqual(self.cache.path_for(k1), self.cache.path_for(k2))
+        # Windows 保留名兜底
+        reserved = self.cache.path_for(self.cache.key("h", "CON", "nul.log", 8))
+        self.assertNotEqual(reserved.parent.name.upper(), "CON")
+        # LIKE 前缀中的 _ 不能当通配符
+        self.assertTrue(self.cache.store(self.cache.key("h_1", "app", "x.log", 8), b"abc"))
+        self.assertTrue(self.cache.store(self.cache.key("hX1", "app", "y.log", 8), b"abc"))
+        self.assertEqual([e["file"] for e in self.cache.list_entries("h_1", "")], ["x.log"])
+        self.cache.clear()
 
     def test_store_and_lookup(self):
         key = self.cache.key("h", "a", "x.log", 8)

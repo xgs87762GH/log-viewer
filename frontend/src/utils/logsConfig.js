@@ -10,12 +10,6 @@ import { LOG_LEVELS } from '../constants/logLevels.js'
 export const ENV_KEY_RE = /^[A-Za-z0-9][A-Za-z0-9._-]{0,39}$/
 export const HOST_RE = /^[^\s/]+$/
 export const APP_RE = /^[^\s]+$/
-export const BASE_URL_RE = /^https?:\/\/\S+$/i
-
-export const URL_STYLE_OPTIONS = [
-  { value: 'host-app', label: '按主机 + 应用（默认）' },
-  { value: 'app', label: '仅应用路径（独立日志根）' },
-]
 
 export function splitHosts(raw) {
   return String(raw ?? '')
@@ -44,6 +38,9 @@ export function environmentList(config) {
     label: (env && typeof env.label === 'string' && env.label.trim()) || key,
     icon: env && typeof env.icon === 'string' ? env.icon : '',
     services: env && Array.isArray(env.services) ? env.services : [],
+    mro: env && Array.isArray(env.mro)
+      ? env.mro.filter((item) => item && typeof item === 'object' && !Array.isArray(item))
+      : [],
   }))
 }
 
@@ -134,8 +131,6 @@ export function makeServiceDraft(config, envKey, index = -1) {
       app: '',
       extraHosts: '',
       levels: [...LOG_LEVELS],
-      baseUrl: '',
-      urlStyle: 'host-app',
       logFileActive: '',
       logFileArchive: '',
     }
@@ -159,8 +154,6 @@ export function makeServiceDraft(config, envKey, index = -1) {
     app: svc.app || '',
     extraHosts: extra.join('\n'),
     levels: levels.length ? levels : [...LOG_LEVELS],
-    baseUrl: svc.baseUrl || '',
-    urlStyle: svc.urlStyle === 'app' ? 'app' : 'host-app',
     logFileActive: typeof rule.active === 'string' ? rule.active : '',
     logFileArchive: typeof rule.archive === 'string' ? rule.archive : '',
   }
@@ -186,8 +179,6 @@ export function validateServiceDraft(config, envKey, draft, originalIndex = -1) 
   const rawLevels = Array.isArray(draft?.levels) ? draft.levels : []
   const selectedLevels = new Set(rawLevels.filter((lv) => LOG_LEVELS.includes(lv)))
   const levels = LOG_LEVELS.filter((lv) => selectedLevels.has(lv))
-  const baseUrl = String(draft?.baseUrl ?? '').trim()
-  const urlStyle = draft?.urlStyle === 'app' ? 'app' : 'host-app'
   const logFileActive = String(draft?.logFileActive ?? '').trim()
   const logFileArchive = String(draft?.logFileArchive ?? '').trim()
 
@@ -198,9 +189,6 @@ export function validateServiceDraft(config, envKey, draft, originalIndex = -1) 
   if (!app) errors.app = '请输入应用标识（日志目录名）'
   else if (!APP_RE.test(app) || app.length > 128) errors.app = '应用标识不能包含空格'
   if (!levels.length) errors.levels = '至少选择一个日志级别'
-  if (baseUrl && !BASE_URL_RE.test(baseUrl)) {
-    errors.baseUrl = '服务地址需以 http:// 或 https:// 开头'
-  }
   if (logFileActive.length > 200) errors.logFileActive = '活跃文件规则过长'
   if (logFileArchive.length > 200) errors.logFileArchive = '归档规则过长'
   if (logFileArchive && !logFileActive) {
@@ -223,8 +211,6 @@ export function validateServiceDraft(config, envKey, draft, originalIndex = -1) 
       app,
       extraHosts,
       levels,
-      baseUrl,
-      urlStyle,
       logFileActive,
       logFileArchive,
     },
@@ -250,10 +236,8 @@ export function applyService(config, envKey, draft, originalIndex = -1) {
   }
   if (v.extraHosts.length) next.hosts = [v.host, ...v.extraHosts]
   else delete next.hosts
-  if (v.baseUrl) next.baseUrl = v.baseUrl
-  else delete next.baseUrl
-  if (v.urlStyle === 'app') next.urlStyle = 'app'
-  else delete next.urlStyle
+  delete next.baseUrl
+  delete next.urlStyle
   if (v.logFileActive || v.logFileArchive) {
     const prevRule = prev.logFile && typeof prev.logFile === 'object' ? { ...prev.logFile } : {}
     if (v.logFileActive) prevRule.active = v.logFileActive

@@ -668,6 +668,9 @@ def validate_package(pkg_dir: Path, expected_version: str | None = None) -> str:
         raise UpdateError("更新包结构不完整：缺少 server.py / updater.py")
     if not (pkg_dir / "manage.py").is_file():
         raise UpdateError("更新包结构不完整：缺少 manage.py")
+    for mod in ("config_store.py", "access_store.py", "logcache.py", "procutil.py", "envfile.py"):
+        if not (pkg_dir / mod).is_file():
+            raise UpdateError("更新包结构不完整：缺少 {}".format(mod))
     if not (pkg_dir / "frontend" / "dist" / "index.html").is_file():
         raise UpdateError("更新包缺少预构建的 frontend/dist/index.html")
     version_file = pkg_dir / "VERSION"
@@ -1078,6 +1081,16 @@ def _arm_and_spawn(root: Path, port: int, args: list[str], initial_state: dict,
     runtime = _runtime(root)
     runtime.mkdir(parents=True, exist_ok=True)
     lock_path = _lock_file(root)
+    # 与 _acquire_lock 一致：残留的失效锁（进程已死 / armed 超时）先清理再独占创建，
+    # 否则 update_in_progress 判为非活跃后这里仍会 FileExistsError 永久阻塞。
+    existing = _read_lock(root)
+    if existing:
+        if _lock_is_live(existing):
+            raise UpdateError("已有更新任务正在进行中")
+        try:
+            lock_path.unlink()
+        except OSError:
+            pass
     try:
         fd = os.open(str(lock_path), os.O_CREAT | os.O_EXCL | os.O_WRONLY)
         with os.fdopen(fd, "w", encoding="utf-8") as f:
@@ -1123,7 +1136,13 @@ def _arm_and_spawn(root: Path, port: int, args: list[str], initial_state: dict,
     return state
 
 
-def trigger_latest_update(root: Path = HERE, port: int = 8090, server_pid: int | None = None) -> dict:
+def _restart_args(restart: bool) -> list[str]:
+    """显式传递重启开关：默认重启，--no-restart 透传给子进程。"""
+    return ["--restart"] if restart else ["--no-restart"]
+
+
+def trigger_latest_update(root: Path = HERE, port: int = 8090, server_pid: int | None = None,
+                          restart: bool = True) -> dict:
     """检查并触发更新到最新发布（API / CLI --now）。"""
     root = Path(root)
     payload = check_update(force=True, root=root)
@@ -1138,7 +1157,7 @@ def trigger_latest_update(root: Path = HERE, port: int = 8090, server_pid: int |
         "--url", payload["assetUrl"],
         "--version", payload["latest"],
         "--sha256", payload["sha256"],
-        "--restart",
+        *_restart_args(restart),
     ]
     return _arm_and_spawn(root, port, args, {
         "toVersion": payload["latest"],
@@ -1148,12 +1167,13 @@ def trigger_latest_update(root: Path = HERE, port: int = 8090, server_pid: int |
 
 def trigger_apply_zip(root: Path, zip_path: Path, port: int = 8090,
                       expected_version: str | None = None,
-                      server_pid: int | None = None) -> dict:
+                      server_pid: int | None = None,
+                      restart: bool = True) -> dict:
     root = Path(root)
     zip_path = Path(zip_path)
     if not zip_path.is_file():
         raise UpdateError("更新包不存在：{}".format(zip_path))
-    args = ["--apply", "--from", str(zip_path.resolve()), "--restart"]
+    args = ["--apply", "--from", str(zip_path.resolve()), *_restart_args(restart)]
     if expected_version:
         args += ["--version", str(expected_version)]
     return _arm_and_spawn(root, port, args, {
@@ -1164,7 +1184,8 @@ def trigger_apply_zip(root: Path, zip_path: Path, port: int = 8090,
 
 def trigger_rollback(root: Path = HERE, port: int = 8090,
                      meta_path: Path | None = None,
-                     server_pid: int | None = None) -> dict:
+                     server_pid: int | None = None,
+                     restart: bool = True) -> dict:
     root = Path(root)
     meta = Path(meta_path) if meta_path else latest_backup_meta(root)
     if not meta or not meta.is_file():
@@ -1173,7 +1194,7 @@ def trigger_rollback(root: Path = HERE, port: int = 8090,
         data = json.loads(meta.read_text(encoding="utf-8-sig"))
     except Exception as e:
         raise UpdateError("回滚备份元数据无法读取") from e
-    args = ["--rollback", "--meta", str(meta.resolve()), "--restart"]
+    args = ["--rollback", "--meta", str(meta.resolve()), *_restart_args(restart)]
     return _arm_and_spawn(root, port, args, {
         "message": "准备回滚到 v{}".format(data.get("fromVersion") or "旧版本"),
         "toVersion": normalize_version(data.get("fromVersion")),
@@ -1495,7 +1516,7 @@ def cli(argv: list[str], *, root: Path = HERE, port: int = 8090,
                 print("  [*] 开始应用更新…")
                 final = run_apply(
                     root, from_zip=from_zip, url=url, version=version, sha256=sha256,
-                    restart=want_restart and "--no-restart" not in argv, port=port,
+                    restart=want_restart, port=port,
                 )
                 print("  [{}] {}".format("√" if final.get("phase") == "done" else "!", final.get("message")))
                 return 0 if final.get("phase") == "done" else 1
@@ -1526,9 +1547,9 @@ def cli(argv: list[str], *, root: Path = HERE, port: int = 8090,
             # 由当前进程直接启动更新任务并等待，便于交互式 CLI
             try:
                 if from_zip:
-                    state = trigger_apply_zip(root, Path(from_zip), port)
+                    state = trigger_apply_zip(root, Path(from_zip), port, restart=want_restart)
                 else:
-                    state = trigger_latest_update(root, port)
+                    state = trigger_latest_update(root, port, restart=want_restart)
             except UpdateError as e:
                 print("  [!] {}".format(e))
                 return 1
@@ -1575,9 +1596,6 @@ def cli(argv: list[str], *, root: Path = HERE, port: int = 8090,
 
 def main(argv: list[str] | None = None) -> int:
     argv = list(sys.argv[1:] if argv is None else argv)
-    if "--lock-token" in argv:
-        # 子进程由 _arm_and_spawn 启动，锁已由父进程预占；cli 内处理 token
-        pass
     if "--apply" in argv or "--rollback" in argv:
         # 直接执行（子进程路径）；输出丢弃，状态全部走 state/log
         port = 8090

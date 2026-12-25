@@ -56,6 +56,10 @@ test('环境与服务统计及列表', () => {
     ['DEV', '开发环境', '🔧', 2],
     ['TEST', '测试环境', '', 0],
   ])
+  const envs = environmentList(cfg)
+  assert.deepEqual(envs[0].mro, [{ label: 'MRS', url: 'https://mro.example.com/' }], '保留环境 mro 供只读展示')
+  assert.deepEqual(envs[1].mro, [], '缺少 mro 时回退空数组')
+  assert.deepEqual(environmentList({ environments: { BAD: { mro: 'x' } } })[0].mro, [], '非法 mro 安全回退')
   assert.deepEqual(countConfig(cfg), { environments: 2, services: 2 })
   assert.deepEqual(countConfig(null), { environments: 0, services: 0 })
 })
@@ -115,21 +119,20 @@ test('服务草稿构造：多实例额外主机去重与默认值', () => {
     app: '',
     extraHosts: '',
     levels: ['INFO', 'WARN', 'ERROR', 'DEBUG', 'TRACE'],
-    baseUrl: '',
-    urlStyle: 'host-app',
     logFileActive: '',
     logFileArchive: '',
   })
   const d = makeServiceDraft(cfg, 'DEV', 1)
   assert.equal(d.extraHosts, '10.0.0.2\n10.0.0.3', '排除主 host 并去重')
-  assert.equal(d.urlStyle, 'app')
+  assert.equal('baseUrl' in d, false, '不再暴露服务级地址覆盖')
+  assert.equal('urlStyle' in d, false, '不再暴露 URL 路径风格')
   assert.equal(d.logFileActive, '{level}.log')
   assert.equal(d.logFileArchive, '{level}.{date}.log')
   assert.deepEqual(d.levels, ['INFO', 'ERROR'])
   assert.deepEqual(splitHosts(' a, b\nc；d'), ['a', 'b', 'c', 'd'])
 })
 
-test('服务校验：必填、主机格式、级别、地址、规则与缺失环境', () => {
+test('服务校验：必填、主机格式、级别、规则与缺失环境', () => {
   const cfg = sampleConfig()
   const base = makeServiceDraft(cfg, 'DEV')
   const v = validateServiceDraft(cfg, 'DEV', {
@@ -140,7 +143,6 @@ test('服务校验：必填、主机格式、级别、地址、规则与缺失�
   assert.ok(validateServiceDraft(cfg, 'DEV', { ...base, module: 'm', host: 'a b', app: 'x' }).errors.host)
   assert.ok(validateServiceDraft(cfg, 'DEV', { ...base, module: 'm', host: 'h', app: 'a b' }).errors.app)
   assert.ok(validateServiceDraft(cfg, 'DEV', { ...base, module: 'm', host: 'h', app: 'a', extraHosts: 'bad/host' }).errors.hosts)
-  assert.ok(validateServiceDraft(cfg, 'DEV', { ...base, module: 'm', host: 'h', app: 'a', baseUrl: 'ftp://x' }).errors.baseUrl)
   assert.ok(validateServiceDraft(cfg, 'DEV', { ...base, module: 'm', host: 'h', app: 'a', logFileArchive: '{date}.log' }).errors.logFileActive)
   assert.ok(validateServiceDraft(cfg, 'NOPE', { ...base, module: 'm', host: 'h', app: 'a' }).errors.form)
   assert.ok(validateServiceDraft(cfg, 'DEV', { ...base, module: 'm', host: 'h', app: 'a' }, 9).errors.form)
@@ -148,7 +150,7 @@ test('服务校验：必填、主机格式、级别、地址、规则与缺失�
   const good = validateServiceDraft(cfg, 'DEV', {
     ...base,
     module: ' 新服务 ', host: ' 10.0.0.9 ', app: ' new-app ', extraHosts: '10.0.0.9, 10.0.0.10\n10.0.0.10',
-    levels: ['TRACE', 'INFO', 'UNKNOWN'], baseUrl: 'https://svc.example.com', urlStyle: 'app',
+    levels: ['TRACE', 'INFO', 'UNKNOWN'],
     logFileActive: '{app}_{level}.log', logFileArchive: '',
   })
   assert.equal(good.ok, true)
@@ -156,7 +158,7 @@ test('服务校验：必填、主机格式、级别、地址、规则与缺失�
   assert.deepEqual(good.value.levels, ['INFO', 'TRACE'], '按 LOG_LEVELS 顺序且过滤未知项')
 })
 
-test('新增服务：追加、支持多实例 / baseUrl / urlStyle / logFile 覆盖', () => {
+test('新增服务：追加、支持多实例 / logFile 覆盖', () => {
   const cfg = sampleConfig()
   const res = applyService(cfg, 'TEST', {
     module: '新增服务',
@@ -164,8 +166,6 @@ test('新增服务：追加、支持多实例 / baseUrl / urlStyle / logFile 覆
     app: 'new-app',
     extraHosts: '10.1.0.2',
     levels: ['ERROR', 'INFO'],
-    baseUrl: 'http://10.1.0.1:5900',
-    urlStyle: 'app',
     logFileActive: '{level}.log',
     logFileArchive: '{level}.{date}.log',
   })
@@ -176,16 +176,14 @@ test('新增服务：追加、支持多实例 / baseUrl / urlStyle / logFile 覆
     app: 'new-app',
     levels: ['INFO', 'ERROR'],
     hosts: ['10.1.0.1', '10.1.0.2'],
-    baseUrl: 'http://10.1.0.1:5900',
-    urlStyle: 'app',
     logFile: { active: '{level}.log', archive: '{level}.{date}.log' },
   }])
   assert.deepEqual(res.config.customTop, { keep: true })
   assert.deepEqual(cfg.environments.TEST.services, [], '原配置不变')
-  // 单个主机时不写 hosts；默认 urlStyle 不写
+  // 单个主机时不写 hosts
   const simple = applyService(cfg, 'TEST', {
     module: '简单', host: '10.1.0.1', app: 'simple', levels: ['INFO'], extraHosts: '',
-    baseUrl: '', urlStyle: 'host-app', logFileActive: '', logFileArchive: '',
+    logFileActive: '', logFileArchive: '',
   })
   assert.deepEqual(simple.config.environments.TEST.services[0], {
     module: '简单', host: '10.1.0.1', app: 'simple', levels: ['INFO'],
@@ -200,8 +198,6 @@ test('编辑服务：保留未知字段、更新多实例、清空可选字段',
     module: '改名',
     extraHosts: '10.0.0.4',
     levels: ['WARN'],
-    baseUrl: '',
-    urlStyle: 'host-app',
     logFileActive: '{level}.log',
     logFileArchive: '',
   }, 1)
@@ -211,8 +207,8 @@ test('编辑服务：保留未知字段、更新多实例、清空可选字段',
   assert.equal(svc.customSvcField, 'keep')
   assert.deepEqual(svc.hosts, ['10.0.0.1', '10.0.0.4'])
   assert.deepEqual(svc.levels, ['WARN'])
-  assert.equal('baseUrl' in svc, false)
-  assert.equal('urlStyle' in svc, false)
+  assert.equal('baseUrl' in svc, false, '编辑保存时清理旧的服务级 baseUrl')
+  assert.equal('urlStyle' in svc, false, '编辑保存时清理旧的 urlStyle')
   assert.deepEqual(svc.logFile, { active: '{level}.log', custom: 'keep' })
   assert.equal(cfg.environments.DEV.services[1].module, '多实例', '原配置不变')
   assert.equal(res.config.environments.DEV.customEnvField, 1)
