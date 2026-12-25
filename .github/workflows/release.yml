@@ -1,0 +1,59 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install frontend dependencies
+        working-directory: frontend
+        run: npm ci
+
+      - name: Frontend tests
+        working-directory: frontend
+        run: npm test
+
+      - name: Python unit tests
+        run: python -m unittest discover -s tests -v
+
+      - name: Build release package
+        run: python scripts/build-release.py
+
+      - name: Derive version
+        id: ver
+        run: echo "version=$(cat VERSION | tr -d '\r\n ')" >> "$GITHUB_OUTPUT"
+
+      - name: Publish GitHub Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          VERSION: ${{ steps.ver.outputs.version }}
+        run: |
+          TAG="v$VERSION"
+          NOTES="RELEASE_NOTES_v$VERSION.md"
+          if ! gh release view "$TAG" >/dev/null 2>&1; then
+            if [ -f "$NOTES" ]; then
+              gh release create "$TAG" --title "Log Viewer v$VERSION" --notes-file "$NOTES"
+            else
+              gh release create "$TAG" --title "Log Viewer v$VERSION" --generate-notes
+            fi
+          fi
+          gh release upload "$TAG" "release/log-viewer-v$VERSION.zip" release/release.json --clobber

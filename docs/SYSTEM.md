@@ -7,7 +7,7 @@
 | 层次 | 技术 |
 | --- | --- |
 | 前端 | Vue 3 + Vite + Element Plus（按需引入） |
-| 后端 | `server.py`，单进程托管构建产物、代理、下载与访问统计 API |
+| 后端 | `server.py`，单进程托管构建产物、代理、下载、访问统计与更新 API；`updater.py` 独立进程执行自更新 |
 | 配置 | `config/logs.json`、`config/access.json`、根目录 `.env` |
 | 数据 | 日志来自远端 LogIndex 服务；访问统计存 SQLite `data/access.db` |
 | 运维 | `manage.py` / `manage.bat` |
@@ -40,7 +40,7 @@ flowchart TD
 | 仪表盘 `dashboard` | `Dashboard.vue` | 环境切换、模块列表、探测级别、下载 |
 | 日志聚合 `viewer` | `LogViewer.vue` | 日志阅读与搜索工具区 |
 | 统计 `stats` | `AccessStats.vue` | 在线与访问事件（白名单可见） |
-| 设置 `settings` | `SettingsPage.vue` | 顶部 Tab 切换外观 / 字体 / 行为 / 配置四板块；外观内分段「站点主题（`SettingsSiteTheme`）/ 日志主题（`SettingsLogTheme`）」；偏好草稿保存后生效 |
+| 设置 `settings` | `SettingsPage.vue` | 顶部 Tab 切换外观 / 字体 / 行为 / 配置 / 更新五板块；外观内分段「站点主题（`SettingsSiteTheme`）/ 日志主题（`SettingsLogTheme`）」；偏好草稿保存后生效 |
 
 - `App.vue` 用 `keep-alive` + `defineAsyncComponent` 分发，二级导航**仅在 `viewer` 挂载**。
 - 一级导航四项：仪表盘 / 日志聚合 / 统计 / 设置；两级侧栏可分别折叠（本地持久化）。
@@ -57,7 +57,7 @@ frontend/src/
 │   │                 # LogToolsDrawer、LogHighlightBar、LogFindBar、LogHistoryBar
 │   ├── dashboard/    # Dashboard
 │   ├── stats/        # AccessStats
-│   └── settings/     # SettingsPage + Appearance / Typography / Behavior / ConfigTransfer
+│   └── settings/     # SettingsPage + Appearance / Typography / Behavior / ConfigTransfer / Update
 ├── composables/      # useLogs / useNavigation / useSettings / useLogViewFilters
 │                     # useLogSearchTools / useConfigTransfer / usePresence / useAccessLog / useToast
 │                     # useVersionCheck
@@ -88,10 +88,17 @@ frontend/src/
 | `GET /api/access/me\|online\|recent\|summary` | 统计查询，后三者仅白名单 IP |
 | `GET /api/config/export` | 返回 `logs.json` / `access.json`，仅白名单 IP |
 | `POST /api/config/import` | 写回服务端配置，仅白名单 IP；1MB 上限、结构校验、备份后原子写 |
+| `GET /api/health` | 返回 `{status, version, pid, uptime}`，供更新后健康检查与冒烟验证 |
+| `GET /api/update/check?force=1` | 后端请求 GitHub Release 与校验清单 `release.json`，返回最新版本、更新说明、包地址与 sha256；缓存 30 分钟，失败返回原因 |
+| `POST /api/update/apply` | 任意用户可触发（不校验 IP 白名单）；拉起独立 `updater.py --apply` 进程并返回 202；并发触发返回 409 |
+| `GET /api/update/status` | 返回更新阶段、进度消息、错误、可回滚标记与最后 50 行 `.runtime/update.log` |
+| `POST /api/update/rollback` | 触发独立进程从 `backup/update-*.zip` 回滚并重启 |
 
 `/api/download` 的路由必须排在 SPA fallback 之前；只有 `/assets/` 下带 hash 的构建产物设置了 7 天强缓存，`index.html` 为 `no-cache`。代理响应默认不缓存日志正文，**唯一例外是归档文件的尾部片段**：用户自己请求过一次后落盘到 `data/logcache`，二次查看命中本地，按字节 LRU 淘汰（`logcache.py`、`config/cache.json`）。活跃文件永不缓存。
 
-版本更新检查**不经过后端**：前端直连 `api.github.com` 的公开 tags 接口（端点在 `constants/versionCheck.js`），只读、不携带任何内网信息，失败或限流时静默降级；结果按 1 小时缓存在 localStorage。
+版本检查与自更新：前端只调用同源 `/api/update/check`，由后端直连 GitHub Release（公开只读 API，忽略系统代理），读取 `log-viewer-v<ver>.zip` 与 `release.json` 校验清单；Release 不可用时退回 tags 仅做版本提示（`canUpdate=false`），失败静默降级。检查结果服务端缓存 30 分钟、前端 localStorage 缓存 1 小时。
+
+自更新由独立进程 `updater.py` 执行，避免服务替换自身文件：停服前先完成下载、sha256 校验、安全解压（拒绝路径穿越 / 绝对路径 / 符号链接 / 压缩炸弹）与备份（`backup/update-<old>-<ts>.zip` + `.json`）；随后停服、原子替换程序文件、启动新版本并轮询 `/api/health` 确认版本；任一步失败自动回滚备份并重启旧版本。`config/{logs,access,cache}.json`、`.env`、`data/`、`backup/`、`.runtime/`、`frontend/node_modules/` 等受保护路径永不覆盖。更新接口**不校验 IP 白名单**，任何页面用户都可经 UI 显式确认后触发；进度与日志写入 `.runtime/update-state.json` / `.runtime/update.log`。
 
 ## 本地持久化
 
@@ -105,7 +112,7 @@ frontend/src/
 | `log_viewer_hide_sql_v1` | localStorage | 「隐藏 SQL」快捷过滤开关 |
 | `log_viewer_tools_drawer_v1` | localStorage | 搜索工具抽屉是否固定 |
 | `log_viewer_access_sid` | sessionStorage | 在线会话标识 |
-| `log_viewer_version_check` | localStorage | GitHub 最新 tag 与检查时间，1 小时缓存 |
+| `log_viewer_version_check` | localStorage | 后端更新检查结果（版本、说明、包地址、sha256）与检查时间，1 小时缓存 |
 
 日志正文不在表中：它只在内存里短期缓存，详见 [DATA-FLOW.md](DATA-FLOW.md)。
 

@@ -15,7 +15,7 @@ const readSrc = (p) => readFileSync(new URL(p, import.meta.url), 'utf8')
 
 test('分区配置 id 唯一，声明的分区组件都存在', () => {
   const ids = SETTINGS_SECTIONS.map((s) => s.id)
-  assert.deepEqual(ids, ['appearance', 'typography', 'behavior', 'config'])
+  assert.deepEqual(ids, ['appearance', 'typography', 'behavior', 'config', 'update'])
   assert.equal(new Set(ids).size, ids.length)
   for (const s of SETTINGS_SECTIONS) {
     assert.ok(s.label && s.title && s.desc && s.hint && s.icon && s.component, `${s.id} 字段完整`)
@@ -111,7 +111,26 @@ test('设置页保留草稿提交 / 激活重取语义与布局 2 结构', () =>
 
   const navigation = readSrc('../src/composables/useNavigation.js')
   assert.ok(navigation.includes("'settings'"), '?view=settings 应被接受')
+  assert.ok(navigation.includes('openSettingsSection'), '支持直达设置页更新板块')
   const app = readSrc('../src/App.vue')
   assert.ok(app.includes('SettingsPage'))
   assert.ok(!app.includes('SettingsModal'), '弹窗不再常驻挂载')
+})
+
+test('更新分区具备检查 / 确认 / 进度轮询 / 回滚 / 刷新提示', () => {
+  const update = readSrc('../src/components/settings/SettingsUpdate.vue')
+  assert.ok(update.includes('useVersionCheck'), '复用版本检查状态')
+  assert.ok(update.includes('UPDATE_APPLY_API') && update.includes('UPDATE_ROLLBACK_API'))
+  assert.ok(update.includes('UPDATE_STATUS_API') && update.includes('UPDATE_STATUS_POLL_MS'))
+  assert.ok(update.includes('isActiveUpdatePhase'), '按阶段轮询')
+  assert.ok(update.includes('确认更新') && update.includes('确认回滚'), '更新与回滚均需显式确认')
+  assert.ok(update.includes('刷新页面'), '更新完成后提示刷新加载新界面')
+  assert.ok(update.includes('pollDown') && update.includes('等待恢复'), '服务重启窗口继续重试')
+
+  const nav = readSrc('../src/components/nav/NavPrimary.vue')
+  assert.ok(nav.includes('openUpdate') && nav.includes('openSettingsSection'), '侧栏徽标直达更新板块')
+  assert.ok(!nav.includes('GITHUB_TAGS_PAGE'), '不再跳转外部标签页')
+
+  const page = readSrc('../src/components/settings/SettingsPage.vue')
+  assert.ok(page.includes('Refresh') && page.includes('selectSection'), '设置页挂载更新图标与板块切换')
 })

@@ -2,6 +2,10 @@
  * 版本检查 —— 纯函数：语义化版本解析 / 比较 / 最新 tag 选取 / 缓存判定。
  * 网络与 localStorage 由 composables/useVersionCheck.js 编排。
  */
+import {
+  UPDATE_ACTIVE_PHASES,
+  UPDATE_TERMINAL_PHASES,
+} from '../constants/versionCheck.js'
 
 const SEMVER = /^v?(\d+)(?:\.(\d+))?(?:\.(\d+))?(?:-([0-9A-Za-z.-]+))?(?:\+[0-9A-Za-z.-]+)?$/
 
@@ -96,4 +100,46 @@ export function parseCheckCache(raw) {
   } catch {
     return null
   }
+}
+
+/** 解析后端 /api/update/check 的缓存；兼容旧版仅含 latest / checkedAt 的缓存 */
+export function parseUpdateCheckCache(raw) {
+  try {
+    const value = typeof raw === 'string' ? JSON.parse(raw) : raw
+    if (!value || typeof value !== 'object') return null
+    const latest = normalizeVersion(value.latest)
+    const checkedAt = Number(value.checkedAt)
+    if (!latest || !Number.isFinite(checkedAt) || checkedAt <= 0) return null
+    const text = (v, max = 500) => (typeof v === 'string' ? v.slice(0, max) : '')
+    const int = (v) => (Number.isFinite(Number(v)) ? Number(v) : 0)
+    return {
+      current: normalizeVersion(value.current),
+      latest,
+      checkedAt,
+      ok: value.ok !== false,
+      available: value.available === true,
+      canUpdate: value.canUpdate === true,
+      detailed: typeof value.canUpdate === 'boolean',
+      reason: text(value.reason),
+      notes: text(value.notes, 8000),
+      publishedAt: text(value.publishedAt, 64),
+      releaseUrl: text(value.releaseUrl, 500),
+      assetName: text(value.assetName, 200),
+      assetUrl: text(value.assetUrl, 500),
+      assetSize: int(value.assetSize),
+      sha256: text(value.sha256, 64),
+    }
+  } catch {
+    return null
+  }
+}
+
+/** 更新任务是否处于执行中阶段（前端据此轮询状态） */
+export function isActiveUpdatePhase(phase) {
+  return UPDATE_ACTIVE_PHASES.includes(phase)
+}
+
+/** 更新任务是否已结束（成功 / 失败 / 已回滚） */
+export function isTerminalUpdatePhase(phase) {
+  return UPDATE_TERMINAL_PHASES.includes(phase)
 }

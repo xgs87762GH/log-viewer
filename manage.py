@@ -66,9 +66,9 @@ IS_WIN = os.name == "nt"
 def read_version() -> str:
     try:
         # utf-8-sig：容忍外部编辑器 / PowerShell 写入的 BOM
-        return (HERE / "VERSION").read_text(encoding="utf-8-sig").strip() or "1.4.0"
+        return (HERE / "VERSION").read_text(encoding="utf-8-sig").strip() or "1.5.0"
     except Exception:
-        return "1.4.0"
+        return "1.5.0"
 
 
 APP_VERSION = read_version()
@@ -282,7 +282,9 @@ def spawn(cmd: list[str], cwd: Path, log_path: Path) -> int:
         kwargs["creationflags"] = (
             subprocess.CREATE_NEW_PROCESS_GROUP | subprocess.DETACHED_PROCESS  # type: ignore[attr-defined]
         )
-        kwargs["close_fds"] = False
+        # 不能 close_fds=False：在 Windows 上会把父进程的 stdout/stderr 管道句柄
+        # 一并继承给后台服务，导致调用方 capture_output 永久等待 EOF。
+        kwargs["close_fds"] = True
     else:
         kwargs["start_new_session"] = True
         kwargs["close_fds"] = True
@@ -390,8 +392,8 @@ def build_frontend(force: bool = False) -> bool:
     return True
 
 
-def start_server(ensure_ui: bool = True, force_build: bool = False) -> bool:
-    if not preflight():
+def start_server(ensure_ui: bool = True, force_build: bool = False, skip_preflight: bool = False) -> bool:
+    if not skip_preflight and not preflight():
         return False
 
     if ensure_ui:
@@ -787,6 +789,55 @@ def open_browser():
     pause()
 
 
+def update_command(args: list[str] | None = None, wait: bool = True):
+    """自更新命令：--check / --now / --from <zip> / --rollback。"""
+    import updater
+
+    rc = updater.cli(list(args or []), root=HERE, port=APP_PORT, wait=wait)
+    return rc
+
+
+def _update_action(args: list[str]):
+    rc = update_command(args)
+    if not sys.stdin.isatty():
+        sys.exit(rc)
+    pause()
+
+
+def interactive_update():
+    """菜单版更新：先检查，确认后触发并等待完成。"""
+    import updater
+
+    print("\n检查更新...")
+    payload = updater.check_update(force=True, root=HERE)
+    print(f"  当前版本: v{payload.get('current') or APP_VERSION}")
+    if not payload.get("ok"):
+        print(f"  [!] {payload.get('reason') or '检查更新失败'}")
+        pause()
+        return
+    if not payload.get("available"):
+        print(f"  最新版本: v{payload.get('latest') or payload.get('current')}（已是最新）")
+        pause()
+        return
+    print(f"  最新版本: v{payload.get('latest')}")
+    if payload.get("notes"):
+        print("  更新说明:\n    " + payload["notes"].replace("\n", "\n    ")[:1000])
+    if not payload.get("canUpdate"):
+        print(f"  [!] {payload.get('reason') or '当前版本暂不支持自助更新'}")
+        pause()
+        return
+    try:
+        ans = input(f"\n是否立即更新到 v{payload.get('latest')}？更新期间服务会短暂重启 [y/N]: ").strip().lower()
+    except EOFError:
+        ans = ""
+    if ans not in ("y", "yes"):
+        print("  已取消")
+        pause()
+        return
+    update_command(["--now"])
+    pause()
+
+
 def install_desktop_shortcut():
     """在桌面创建指向项目内 Log-Viewer.bat 的快捷方式。"""
     bat = HERE / "Log-Viewer.bat"
@@ -837,6 +888,7 @@ MENU = f"""
   6. 打开浏览器
   7. 安装桌面快捷方式
   8. 开发模式（后端 + Vite）
+  9. 检查并更新版本
   0. 退出
 ============================================"""
 
@@ -899,13 +951,14 @@ def main():
             "open": open_browser,
             "shortcut": install_desktop_shortcut,
             "desktop": install_desktop_shortcut,
+            "update": lambda: _update_action(rest[1:]),
         }
         fn = actions.get(cmd)
         if fn:
             fn()
             return
         print(f"未知命令: {cmd}")
-        print("可用: start | stop | status | restart | build | dev | open | shortcut | logs | cache")
+        print("可用: start | stop | status | restart | build | dev | open | shortcut | logs | cache | update")
         sys.exit(1)
 
     notice_shown = False
@@ -938,6 +991,8 @@ def main():
             install_desktop_shortcut()
         elif choice == "8":
             start_dev()
+        elif choice == "9":
+            interactive_update()
         elif choice == "0":
             print("再见!")
             break

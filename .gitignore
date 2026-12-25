@@ -18,3 +18,7 @@ config/cache.json
 
 # CodeBuddy IDE 本地数据
 .codebuddy/
+
+# 发布构建产物（本地生成）
+release/
+release.json

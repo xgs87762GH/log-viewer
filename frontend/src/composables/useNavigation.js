@@ -26,6 +26,8 @@ const state = reactive({
   activeHost: '',
   /** 地址栏中的历史文件名（可选） */
   routeFile: '',
+  /** 设置页激活板块（可选，?view=settings&section=update） */
+  settingsSection: '',
   navL1Collapsed: localStorage.getItem(L1_KEY) === '1',
   navL2Collapsed: localStorage.getItem(L2_KEY) === '1',
 })
@@ -94,6 +96,7 @@ function buildQuery() {
       q.set('level', state.selectedLevel)
     }
   }
+  if (state.view === 'settings' && state.settingsSection) q.set('section', state.settingsSection)
   return q
 }
 
@@ -139,6 +142,8 @@ function applySearchParams(search = location.search) {
 
     const file = q.get('file')
     state.routeFile = file || ''
+    const section = q.get('section')
+    state.settingsSection = state.view === 'settings' && section ? section : ''
   } finally {
     syncingFromUrl = false
   }
@@ -164,6 +169,23 @@ function setView(view) {
   if (!VIEWS.has(view) || view === state.view) return
   state.view = view
   if (view !== 'viewer') state.routeFile = ''
+  if (view !== 'settings') state.settingsSection = ''
+  scheduleWriteUrl()
+}
+
+/** 设置页内切换板块并同步到地址栏 */
+function setSettingsSection(section) {
+  const next = typeof section === 'string' ? section : ''
+  if (next === state.settingsSection) return
+  state.settingsSection = next
+  if (state.view === 'settings') scheduleWriteUrl()
+}
+
+/** 直接进入设置页指定板块（侧栏「有更新」入口） */
+function openSettingsSection(section) {
+  state.view = 'settings'
+  state.settingsSection = typeof section === 'string' ? section : ''
+  state.routeFile = ''
   scheduleWriteUrl()
 }
 
@@ -263,6 +285,8 @@ const instance = Object.assign(state, {
   getLevels,
   getServicesForEnv,
   setView,
+  setSettingsSection,
+  openSettingsSection,
   toggleNavL1,
   toggleNavL2,
   selectEnv,

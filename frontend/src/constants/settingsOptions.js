@@ -49,6 +49,16 @@ export const SETTINGS_SECTIONS = [
     desc: '备份服务清单与本地偏好，或迁移到另一台机器',
     hint: '服务配置需统计白名单权限',
   },
+  {
+    id: 'update',
+    icon: 'Refresh',
+    component: 'SettingsUpdate',
+    props: {},
+    label: '更新',
+    title: '版本与更新',
+    desc: '检查新版本并在线安装，自动备份与失败回滚，本地配置与数据始终保留',
+    hint: '更新会短暂停止服务并自动重启',
+  },
 ]
 
 /** 覆盖 THEMES.dark.colors（即 DEFAULTS.colors）的全部键 */

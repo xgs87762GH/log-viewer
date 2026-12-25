@@ -13,9 +13,11 @@ export const LOG_TIMEOUT_MS = 45_000
 export const LOG_CACHE_TTL_MS = 60_000
 export const LOG_CACHE_MAX_ENTRIES = 12
 
-/** GitHub tag 检查：刷新时触发，1 小时内复用缓存（未认证限流 60 次/小时） */
+/** 版本检查：后端统一访问 GitHub Release，前端 1 小时内复用缓存 */
 export const VERSION_CHECK_TTL_MS = 60 * 60 * 1000
-export const VERSION_CHECK_TIMEOUT_MS = 6_000
+export const VERSION_CHECK_TIMEOUT_MS = 20_000
+/** 自更新状态轮询间隔 */
+export const UPDATE_STATUS_POLL_MS = 1000
 
 /** 目录探测：有限并发 + 批间抖动，替代严格串行 400ms */
 export const PROBE_CONCURRENCY = 4

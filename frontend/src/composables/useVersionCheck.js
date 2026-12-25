@@ -1,77 +1,121 @@
 /**
- * useVersionCheck —— 页面加载时检查 GitHub 最新 tag（模块级单例）
+ * useVersionCheck —— 页面加载时经后端检查 GitHub Release 新版本（模块级单例）
  *
  * 版本解析 → utils/versionCheck.js；网络 → utils/apiClient.js
- * 只读公开端点、1 小时缓存、失败静默降级，不发送任何内网信息。
+ * 服务端统一访问 GitHub（失败静默降级），前端结果按 1 小时缓存在 localStorage。
  */
 import { reactive } from 'vue'
 import { requestJson } from '../utils/apiClient'
-import {
-  pickLatestTag, isUpdateAvailable, shouldRecheck, parseCheckCache,
-} from '../utils/versionCheck'
-import { GITHUB_TAGS_API } from '../constants/versionCheck'
+import { isUpdateAvailable, shouldRecheck, parseUpdateCheckCache } from '../utils/versionCheck'
+import { UPDATE_CHECK_API, GITHUB_RELEASE_PAGE } from '../constants/versionCheck'
 import { VERSION_CHECK_KEY } from '../constants/storageKeys'
 import { VERSION_CHECK_TTL_MS, VERSION_CHECK_TIMEOUT_MS } from '../constants/timing'
 import { APP_VERSION } from '../constants/version'
 
 const state = reactive({
-  latest: '',
   status: 'idle', // idle | up-to-date | available | unavailable
+  latest: '',
   checkedAt: 0,
+  ok: true,
+  available: false,
+  canUpdate: false,
+  reason: '',
+  notes: '',
+  publishedAt: '',
+  releaseUrl: GITHUB_RELEASE_PAGE,
+  assetName: '',
+  assetUrl: '',
+  assetSize: 0,
+  sha256: '',
+  checking: false,
 })
 
 let inflight = null
 
 function readCache() {
   try {
-    return parseCheckCache(localStorage.getItem(VERSION_CHECK_KEY))
+    return parseUpdateCheckCache(localStorage.getItem(VERSION_CHECK_KEY))
   } catch {
     return null
   }
 }
 
-function writeCache(latest, checkedAt) {
+function writeCache(payload) {
   try {
-    localStorage.setItem(VERSION_CHECK_KEY, JSON.stringify({ latest, checkedAt }))
+    localStorage.setItem(VERSION_CHECK_KEY, JSON.stringify({
+      current: payload.current || APP_VERSION,
+      latest: payload.latest,
+      checkedAt: payload.checkedAt,
+      ok: payload.ok !== false,
+      available: payload.available === true,
+      canUpdate: payload.canUpdate === true,
+      reason: payload.reason || '',
+      notes: payload.notes || '',
+      publishedAt: payload.publishedAt || '',
+      releaseUrl: payload.releaseUrl || '',
+      assetName: payload.assetName || '',
+      assetUrl: payload.assetUrl || '',
+      assetSize: payload.assetSize || 0,
+      sha256: payload.sha256 || '',
+    }))
   } catch {
     /* 存储不可用：仅本次会话内有效，不阻断提示 */
   }
 }
 
-function apply(latest, checkedAt) {
-  state.latest = latest
-  state.checkedAt = checkedAt
-  state.status = isUpdateAvailable(APP_VERSION, latest) ? 'available' : 'up-to-date'
+function apply(payload) {
+  state.ok = payload.ok !== false
+  state.checkedAt = Number(payload.checkedAt) || 0
+  state.latest = payload.latest || ''
+  state.available = state.ok && isUpdateAvailable(APP_VERSION, state.latest)
+  state.canUpdate = state.available && payload.canUpdate === true
+  state.reason = payload.reason || ''
+  state.notes = payload.notes || ''
+  state.publishedAt = payload.publishedAt || ''
+  state.releaseUrl = payload.releaseUrl || GITHUB_RELEASE_PAGE
+  state.assetName = payload.assetName || ''
+  state.assetUrl = payload.assetUrl || ''
+  state.assetSize = Number(payload.assetSize) || 0
+  state.sha256 = payload.sha256 || ''
+  if (!state.ok) state.status = 'unavailable'
+  else state.status = state.available ? 'available' : 'up-to-date'
 }
 
-async function fetchLatest() {
-  const tags = await requestJson(GITHUB_TAGS_API, {
+async function fetchServer(force) {
+  const path = force ? `${UPDATE_CHECK_API}?force=1` : UPDATE_CHECK_API
+  return requestJson(path, {
     timeoutMs: VERSION_CHECK_TIMEOUT_MS,
     cache: 'no-store',
   })
-  const best = pickLatestTag(tags)
-  if (!best) throw new Error('未找到语义化版本 tag')
-  return best.version
 }
 
 /** 页面加载时调用；缓存未过期则跳过网络，force 可强制重新检测 */
 function check({ force = false } = {}) {
   const cached = readCache()
-  if (cached) apply(cached.latest, cached.checkedAt)
-  if (!force && cached && !shouldRecheck(cached.checkedAt, Date.now(), VERSION_CHECK_TTL_MS)) {
+  const cacheValid = Boolean(cached && cached.current === APP_VERSION && cached.detailed)
+  if (cacheValid) apply(cached)
+  if (!force && cacheValid && !shouldRecheck(cached.checkedAt, Date.now(), VERSION_CHECK_TTL_MS)) {
     return Promise.resolve(state.status)
   }
   if (inflight) return inflight
+  state.checking = true
   inflight = (async () => {
     try {
-      const latest = await fetchLatest()
-      const at = Date.now()
-      apply(latest, at)
-      writeCache(latest, at)
+      const data = await fetchServer(force)
+      if (!data || typeof data !== 'object') throw new Error('版本检查响应不合法')
+      const payload = { ...data, checkedAt: Number(data.checkedAt) || Date.now() }
+      apply(payload)
+      if (payload.ok !== false && payload.latest) writeCache(payload)
     } catch {
-      // 内网不通 / 限流 / 超时：静默降级，保留已知结果
-      if (!cached) state.status = 'unavailable'
+      // 内网不通 / 超时 / 后端不可用：保留已有缓存，无缓存则静默降级
+      if (!cacheValid) {
+        state.status = 'unavailable'
+        state.ok = false
+        state.available = false
+        state.canUpdate = false
+      }
     } finally {
+      state.checking = false
       inflight = null
     }
     return state.status

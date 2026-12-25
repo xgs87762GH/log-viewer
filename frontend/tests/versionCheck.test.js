@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import {
   normalizeVersion, compareVersions, pickLatestTag,
   isUpdateAvailable, shouldRecheck, parseCheckCache,
+  parseUpdateCheckCache, isActiveUpdatePhase, isTerminalUpdatePhase,
 } from '../src/utils/versionCheck.js'
 
 test('规整版本：去 v 前缀、补零、保留预发布、丢弃 build 元数据', () => {
@@ -88,4 +89,48 @@ test('缓存脏数据按无缓存处理', () => {
     JSON.stringify({ latest: 'v1.0.3', checkedAt: 'x' }), '[]']) {
     assert.equal(parseCheckCache(bad), null, `${bad} 应无效`)
   }
+})
+
+test('解析后端更新检查缓存：完整字段 / 旧缓存 / 脏数据', () => {
+  const now = Date.now()
+  const rich = parseUpdateCheckCache(JSON.stringify({
+    current: 'v1.4.0', latest: 'v1.5.0', checkedAt: now, ok: true,
+    available: true, canUpdate: true, reason: '', notes: '说明',
+    publishedAt: '2026-12-25T10:00:00Z', releaseUrl: 'https://example.com/r',
+    assetName: 'log-viewer-v1.5.0.zip', assetUrl: 'https://example.com/z',
+    assetSize: 123, sha256: 'a'.repeat(64),
+  }))
+  assert.equal(rich.current, '1.4.0')
+  assert.equal(rich.latest, '1.5.0')
+  assert.equal(rich.detailed, true)
+  assert.equal(rich.canUpdate, true)
+  assert.equal(rich.assetSize, 123)
+  assert.equal(rich.notes, '说明')
+
+  // 旧版仅含 latest / checkedAt：可解析但标记非完整，触发重新检查
+  const legacy = parseUpdateCheckCache(JSON.stringify({ latest: 'v1.0.3', checkedAt: now }))
+  assert.equal(legacy.latest, '1.0.3')
+  assert.equal(legacy.current, '')
+  assert.equal(legacy.detailed, false)
+  assert.equal(legacy.canUpdate, false)
+
+  for (const bad of ['{oops', null, '', '{}', '[]',
+    JSON.stringify({ latest: 'nightly', checkedAt: now }),
+    JSON.stringify({ latest: 'v1.0.3', checkedAt: 0 })]) {
+    assert.equal(parseUpdateCheckCache(bad), null, `${bad} 应无效`)
+  }
+})
+
+test('更新阶段判定：执行中与终态互斥', () => {
+  for (const p of ['queued', 'downloading', 'verifying', 'extracting', 'backing_up',
+    'stopping', 'replacing', 'starting', 'health_checking', 'rolling_back']) {
+    assert.equal(isActiveUpdatePhase(p), true, p)
+    assert.equal(isTerminalUpdatePhase(p), false, p)
+  }
+  for (const p of ['done', 'failed', 'rolled_back']) {
+    assert.equal(isActiveUpdatePhase(p), false, p)
+    assert.equal(isTerminalUpdatePhase(p), true, p)
+  }
+  assert.equal(isActiveUpdatePhase('idle'), false)
+  assert.equal(isActiveUpdatePhase(undefined), false)
 })

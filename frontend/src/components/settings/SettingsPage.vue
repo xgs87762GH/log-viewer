@@ -4,7 +4,7 @@
       <div class="hero-copy">
         <span class="ui-eyebrow">Preferences / 偏好设置</span>
         <h1>让日志中心<span class="ui-grad-text">更适合你</span></h1>
-        <p>站点主题、日志主题、字体与阅读行为按板块分页设置，另可导入导出配置。偏好改动先编辑为草稿，保存后才会应用到全站；离开本页不会写入。</p>
+        <p>站点主题、日志主题、字体、阅读行为与版本更新按板块分页设置，另可导入导出配置。偏好改动先编辑为草稿，保存后才会应用到全站；离开本页不会写入。</p>
       </div>
       <div class="hero-side">
         <span class="ui-chip" :class="dirty ? 'ui-chip--warn' : 'ui-chip--ok'">
@@ -29,7 +29,7 @@
         :aria-controls="`settings-panel-${s.id}`"
         :tabindex="activeSection === s.id ? 0 : -1"
         :title="s.hint"
-        @click="activeSection = s.id"
+        @click="selectSection(s.id)"
         @keydown="onTabKeydown"
       >
         <el-icon :size="15"><component :is="sectionIcons[s.icon]" /></el-icon>
@@ -81,10 +81,11 @@
  * 草稿只在本组件：进入页面时从 settings.cfg 深拷贝一次，切走即丢弃，不误写入。
  * 保存仍走 settings.commit()，保留 apply/save/onCommit(needsReload) 契约。
  */
-import { reactive, computed, ref, onMounted, onActivated, onDeactivated, onBeforeUnmount, nextTick } from 'vue'
-import { Brush, EditPen, Operation, Folder } from '@element-plus/icons-vue'
+import { reactive, computed, ref, onMounted, onActivated, onDeactivated, onBeforeUnmount, nextTick, watch } from 'vue'
+import { Brush, EditPen, Operation, Folder, Refresh } from '@element-plus/icons-vue'
 import { useSettings } from '../../composables/useSettings'
 import { useToast } from '../../composables/useToast'
+import { useNavigation } from '../../composables/useNavigation'
 import { clampContextConfig } from '../../constants/logContextConfig'
 import { LOG_LIMITS } from '../../constants/logLimits'
 import { applyLogTheme, logThemeLabel } from '../../constants/themes'
@@ -98,10 +99,11 @@ const sectionComponents = Object.fromEntries(
     mod.default,
   ]),
 )
-const sectionIcons = { Brush, EditPen, Operation, Folder }
+const sectionIcons = { Brush, EditPen, Operation, Folder, Refresh }
 
 const settings = useSettings()
 const toast = useToast()
+const nav = useNavigation()
 const sections = SETTINGS_SECTIONS
 
 /** 按 SETTINGS_SECTIONS 的 props 声明装配入参，避免把无关属性落到分区根元素 */
@@ -123,7 +125,35 @@ const draft = reactive({
   sizes: {},
   behavior: {},
 })
-const activeSection = ref(sections[0].id)
+const validSection = (id) => sections.some((s) => s.id === id)
+const activeSection = ref(validSection(nav.settingsSection) ? nav.settingsSection : sections[0].id)
+
+function ensureTabVisible(id) {
+  nextTick(() => {
+    const el = document.getElementById(`settings-tab-${id}`)
+    const bar = el?.parentElement
+    if (!el || !bar) return
+    const left = el.offsetLeft
+    const right = left + el.offsetWidth
+    if (left < bar.scrollLeft) bar.scrollLeft = left
+    else if (right > bar.scrollLeft + bar.clientWidth) bar.scrollLeft = right - bar.clientWidth
+  })
+}
+
+function selectSection(id) {
+  if (!validSection(id)) return
+  activeSection.value = id
+  nav.setSettingsSection?.(id)
+  ensureTabVisible(id)
+}
+
+// 侧栏「有更新」通过地址栏 / 导航状态直达「更新」板块
+watch(() => nav.settingsSection, (id) => {
+  if (validSection(id) && id !== activeSection.value) {
+    activeSection.value = id
+    ensureTabVisible(id)
+  }
+})
 
 function snapshot(source) {
   return JSON.parse(JSON.stringify({
@@ -186,7 +216,7 @@ function onTabKeydown(e) {
   else if (e.key === 'End') next = sections.length - 1
   if (next == null) return
   e.preventDefault()
-  activeSection.value = sections[next].id
+  selectSection(sections[next].id)
   nextTick(() => document.getElementById(`settings-tab-${sections[next].id}`)?.focus())
 }
 
@@ -235,6 +265,10 @@ function syncDraftFromCommit() { hydrateDraft() }
 onMounted(() => { hydrateDraft() })
 onActivated(() => {
   hydrateDraft()
+  if (validSection(nav.settingsSection)) {
+    activeSection.value = nav.settingsSection
+    ensureTabVisible(nav.settingsSection)
+  }
   if (!stopCommit) stopCommit = settings.onCommit(syncDraftFromCommit)
 })
 onDeactivated(() => {

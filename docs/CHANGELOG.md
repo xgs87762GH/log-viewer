@@ -6,10 +6,10 @@
 
 | 项 | 值 |
 | --- | --- |
-| 当前版本 | `1.4.0` |
+| 当前版本 | `1.5.0` |
 | 版本源 | `VERSION`（主源）、前端包与锁文件、`frontend/src/constants/version.js`、`frontend/index.html`、`server.py` / `manage.py` 兜底值 |
-| 历史发布说明 | [`RELEASE_NOTES_v1.0.1.md`](../RELEASE_NOTES_v1.0.1.md) · [`RELEASE_NOTES_v1.4.0.md`](../RELEASE_NOTES_v1.4.0.md) |
-| 本版变更 | 见下文「v1.4.0」；提交顺序以 `git log` 为准 |
+| 历史发布说明 | [`RELEASE_NOTES_v1.0.1.md`](../RELEASE_NOTES_v1.0.1.md) · [`RELEASE_NOTES_v1.4.0.md`](../RELEASE_NOTES_v1.4.0.md) · [`RELEASE_NOTES_v1.5.0.md`](../RELEASE_NOTES_v1.5.0.md) |
+| 本版变更 | 见下文「v1.5.0」；提交顺序以 `git log` 为准 |
 | 发布分支 | `main`（推送至 `origin/main`） |
 
 ## 已发布基线（v1.0.1）
@@ -181,6 +181,26 @@
 
 - 新增单测：`serviceHosts` 4 例、`logFileFilter` 排序 7 例、`logSqlFilter` 3 例；合计 **127/127** 通过。
 - 真实浏览器核对：主机切换（82 ↔ 83）、仪表盘分组（10 服务 / 11 实例）、隐藏 SQL（16393 → 1950 行）、大日志刷新置底（bottom=0）、文件下拉按时间倒序并显示大小。
+
+## v1.5.0
+
+自更新与发布链路：
+
+- **在线检查**：新增后端 `GET /api/update/check`，直连 GitHub Release 读取最新版本、更新说明、`log-viewer-v<ver>.zip` 与校验清单 `release.json`（sha256）；Release 不可用时退回 tags 仅做版本提示；服务端缓存 30 分钟，前端 localStorage 缓存 1 小时，失败静默降级。`release.json` 缺失/不匹配时 `available=true` 但 `canUpdate=false` 并给出原因。
+- **自更新执行器 `updater.py`**：独立进程完成下载（上限 200MB，边下边算 sha256）、校验清单、安全解压（拒绝路径穿越 / 绝对路径 / 符号链接 / 文件数与解压体积上限）、备份（`backup/update-<old>-<ts>.zip` + `.json` 元数据）、停服、原子替换、启动与 `/api/health` 版本校验；失败自动回滚并重启旧版本。永不覆盖 `config/{logs,access,cache}.json`、`.env`、`data/`、`backup/`、`.runtime/`、`frontend/node_modules/`、`.git/` 等本地文件。状态与日志落盘 `.runtime/update-state.json` / `.runtime/update.log`，异常退出的任务可被识别为失败。
+- **并发与回滚**：`.runtime/update.lock` 互斥锁 + armed token 交接，避免重复触发；运行中返回 409；开发模式（Vite）或端口被其他进程占用时拒绝更新；支持从最近备份手动回滚。更新/回滚接口**不校验 IP 白名单**，任何用户均可在 UI 二次确认后触发。
+- **服务端 API**：`GET /api/health`、`GET /api/update/check`、`GET /api/update/status`、`POST /api/update/apply`（202，冲突 409）、`POST /api/update/rollback`；轮询/健康/检查请求不写入 server.log。
+- **前端更新界面**：设置页新增「更新」Tab（`SettingsUpdate.vue`），展示当前/最新版本、更新说明、检查状态、确认面板、阶段进度与日志、手动回滚与刷新提示；侧栏「有更新」徽标改为按钮，直达设置页更新板块；地址栏支持 `?view=settings&section=update`；服务重启窗口轮询失败时继续重试。`useVersionCheck` 改为调用同源检查接口并兼容旧版缓存。
+- **CLI 与菜单**：`python manage.py update --check | --now | --from <zip> | --rollback`；交互菜单新增「9. 检查并更新版本」。
+- **发布打包**：新增 `scripts/build-release.py`（校验各版本源同步、构建前端、生成含 `frontend/dist` 与根 `release.json` 的发布 zip、输出 sha256 清单 `release/release.json`，并自检排除私有配置/运行数据/依赖）；新增 `.github/workflows/release.yml`，推送 `v*` tag 后单测、构建并上传 Release 资产；`release/` 目录加入 gitignore。
+- **版本**：统一升至 `1.5.0`（`VERSION`、前端包与锁文件、`version.js`、`index.html`、`server.py` / `manage.py` 兜底值）。
+
+**验证**
+
+- 前端单测 **166/166** 通过；`npm run build` 通过。
+- Python 单测 **30/30** 通过（`tests/test_updater.py` 20 例 + `tests/test_logcache.py` 10 例），覆盖路径安全、校验失败、备份恢复、自动回滚、检查缓存/降级、下载边界与锁互斥。
+- 真实服务端端到端冒烟与边界测试 **40/40** 通过：真实进程启动 `server.py`，mock GitHub Release 驱动检查 → 应用更新 → 服务重启 → `/api/health` 新版本 → 手动回滚 → 旧版本恢复；并验证开发模式阻断、并发触发 409、私有配置/数据保留、sha256 错误拒绝、健康检查失败自动回滚、CLI `--check` / `--from` / `--rollback`。
+- 真实浏览器核对：设置页「更新」Tab 渲染、地址栏 `?view=settings&section=update` 直达、检查提示、确认更新 / 回滚、进度日志、更新完成刷新提示与回滚按钮状态；更新后刷新提示期间不再重复显示更新按钮。
 
 ## 已知限制
 

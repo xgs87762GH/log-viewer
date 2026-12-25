@@ -5,17 +5,16 @@
       <div v-show="!nav.navL1Collapsed" class="brand">
         <span class="title">日志中心</span>
         <span class="ver ui-chip" :title="versionTitle">v{{ APP_VERSION }}</span>
-        <a
+        <button
           v-if="update.status === 'available'"
+          type="button"
           class="upd ui-chip ui-chip--warn"
-          :href="releaseUrl"
-          target="_blank"
-          rel="noopener noreferrer"
-          :title="`发现新版本 v${update.latest}（当前 v${APP_VERSION}），点击查看 GitHub 标签`"
-          :aria-label="`发现新版本 v${update.latest}`"
+          :title="`发现新版本 v${update.latest}（当前 v${APP_VERSION}），点击前往更新`"
+          :aria-label="`发现新版本 v${update.latest}，前往更新`"
+          @click="openUpdate"
         >
           <i class="ui-dot ui-dot--warn" aria-hidden="true" /> 有更新 v{{ update.latest }}
-        </a>
+        </button>
       </div>
     </header>
 
@@ -53,12 +52,14 @@ import { DArrowLeft, DArrowRight } from '@element-plus/icons-vue'
 import { useNavigation } from '../../composables/useNavigation'
 import { useVersionCheck } from '../../composables/useVersionCheck'
 import { APP_VERSION } from '../../constants/version'
-import { GITHUB_TAGS_PAGE } from '../../constants/versionCheck'
 import NavViewSwitch from './NavViewSwitch.vue'
 
 const nav = useNavigation()
 const update = useVersionCheck()
-const releaseUrl = GITHUB_TAGS_PAGE
+
+function openUpdate() {
+  nav.openSettingsSection?.('update')
+}
 
 const versionTitle = computed(() => {
   if (update.status === 'available') return `当前 v${APP_VERSION}，最新 v${update.latest}`
@@ -138,7 +139,9 @@ onMounted(() => {
   gap: 4px;
   padding: 1px 7px;
   font-size: 10px;
+  font-family: inherit;
   text-decoration: none;
+  cursor: pointer;
   transition: box-shadow var(--dur) var(--ease);
 }
 .upd:hover { box-shadow: 0 0 0 2px var(--warn-bg) }

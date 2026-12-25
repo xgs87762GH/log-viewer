@@ -15,6 +15,7 @@ import time
 import socketserver
 import access_store
 import logcache
+import updater
 from envfile import load_env
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -58,12 +59,14 @@ def _parse_log_url(url):
 def read_version():
     try:
         with open(os.path.join(HERE, 'VERSION'), encoding='utf-8') as f:
-            return f.read().strip() or '1.4.0'
+            return f.read().strip() or '1.5.0'
     except Exception:
-        return '1.4.0'
+        return '1.5.0'
 
 
 APP_VERSION = read_version()
+SERVER_PORT = 8090
+STARTED_AT = time.time()
 
 # LogIndex 为内网地址：必须直连，不能走系统/环境 HTTP 代理。
 # urllib.urlopen 会缓存首开时的 ProxyHandler；用户关掉本地代理后仍可能
@@ -260,6 +263,18 @@ class Handler(http.server.SimpleHTTPRequestHandler):
             self.handle_cache_status(parsed.query)
             return
 
+        if parsed.path == '/api/health':
+            self.handle_health()
+            return
+
+        if parsed.path == '/api/update/check':
+            self.handle_update_check(parsed.query)
+            return
+
+        if parsed.path == '/api/update/status':
+            self.handle_update_status()
+            return
+
         # SPA：根路径与未知前端路由回落到 index.html
         if parsed.path in ('/', ''):
             self.path = '/index.html'
@@ -293,6 +308,13 @@ class Handler(http.server.SimpleHTTPRequestHandler):
             return
         if parsed.path == '/api/access/event':
             self.handle_access_event()
+            return
+
+        if parsed.path == '/api/update/apply':
+            self.handle_update_apply()
+            return
+        if parsed.path == '/api/update/rollback':
+            self.handle_update_rollback()
             return
 
         self.json_err(404, 'Not found')
@@ -387,6 +409,57 @@ class Handler(http.server.SimpleHTTPRequestHandler):
             'files': entries,
             'stats': logcache.cache.stats(),
         })
+
+    # ── health / self-update ──────────────────────────────
+
+    def handle_health(self):
+        self.json_ok({
+            'status': 'ok',
+            'version': APP_VERSION,
+            'pid': os.getpid(),
+            'uptime': round(time.time() - STARTED_AT, 1),
+        })
+
+    def handle_update_check(self, query):
+        params = urllib.parse.parse_qs(query)
+        force = (params.get('force', ['0'])[0] or '').lower() in ('1', 'true', 'yes')
+        try:
+            payload = updater.check_update(force=force, root=HERE)
+        except Exception as e:
+            payload = {
+                'ok': False, 'current': APP_VERSION, 'latest': '', 'available': False,
+                'canUpdate': False, 'reason': '检查更新失败：{}'.format(e),
+                'checkedAt': int(time.time() * 1000),
+            }
+        self.json_ok(payload)
+
+    def handle_update_status(self):
+        self.json_ok(updater.get_status(root=HERE))
+
+    def handle_update_apply(self):
+        # 自更新不校验 IP 白名单：任何使用页面的用户都可以触发
+        try:
+            updater.trigger_latest_update(root=HERE, port=SERVER_PORT, server_pid=os.getpid())
+        except updater.UpdateError as e:
+            msg = str(e)
+            self.json_err(409 if '进行中' in msg else 400, msg)
+            return
+        except Exception as e:
+            self.json_err(500, '启动更新失败：{}'.format(e))
+            return
+        self.json_ok({'ok': True, 'state': updater.get_status(root=HERE)}, status=202)
+
+    def handle_update_rollback(self):
+        try:
+            updater.trigger_rollback(root=HERE, port=SERVER_PORT, server_pid=os.getpid())
+        except updater.UpdateError as e:
+            msg = str(e)
+            self.json_err(409 if '进行中' in msg else 400, msg)
+            return
+        except Exception as e:
+            self.json_err(500, '启动回滚失败：{}'.format(e))
+            return
+        self.json_ok({'ok': True, 'state': updater.get_status(root=HERE)}, status=202)
 
     def _send_cached(self, hit):
         """命中缓存时按原语义返回；读取失败返回 False，让调用方回源。"""
@@ -676,9 +749,9 @@ class Handler(http.server.SimpleHTTPRequestHandler):
             return
         self.json_ok(access_store.stats_summary())
 
-    def json_ok(self, obj):
+    def json_ok(self, obj, status=200):
         body = json.dumps(obj, ensure_ascii=False).encode('utf-8')
-        self.send_response(200)
+        self.send_response(status)
         self.send_header('Content-Type', 'application/json; charset=utf-8')
         self.send_header('Content-Length', str(len(body)))
         self.end_headers()
@@ -695,7 +768,10 @@ class Handler(http.server.SimpleHTTPRequestHandler):
         # 日志正文与心跳的访问日志不落到 server.log：避免刷屏，
         # 也避免「日志里没有 proxy 记录」被误读成「没有请求过上游」。
         path = str(args[0]) if args else ''
-        if any(p in path for p in ('/api/proxy', '/api/download', '/config/', '/api/access/ping')):
+        if any(p in path for p in (
+            '/api/proxy', '/api/download', '/config/', '/api/access/ping',
+            '/api/update/status', '/api/update/check', '/api/health',
+        )):
             return
         super().log_message(fmt, *args)
 
@@ -710,6 +786,7 @@ if __name__ == '__main__':
 
     DEFAULT_USER = args.user
     DEFAULT_PASS = args.password
+    SERVER_PORT = args.port
 
     access_store.purge_old()
     # 缓存过期清理只在启动时做一次，不进入请求路径
