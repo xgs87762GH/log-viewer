@@ -6,10 +6,10 @@
 
 | 项 | 值 |
 | --- | --- |
-| 当前版本 | `1.7.5` |
+| 当前版本 | `1.7.6` |
 | 版本源 | `VERSION`（唯一源）；前端包与锁文件、`frontend/src/constants/version.js`、`frontend/index.html` 需同步；后端统一由 `updater.read_version` 读取（兼容 BOM，无硬编码兜底） |
-| 历史发布说明 | [`RELEASE_NOTES_v1.0.1.md`](../RELEASE_NOTES_v1.0.1.md) · [`RELEASE_NOTES_v1.4.0.md`](../RELEASE_NOTES_v1.4.0.md) · [`RELEASE_NOTES_v1.5.0.md`](../RELEASE_NOTES_v1.5.0.md) · [`RELEASE_NOTES_v1.6.0.md`](../RELEASE_NOTES_v1.6.0.md) · [`RELEASE_NOTES_v1.7.0.md`](../RELEASE_NOTES_v1.7.0.md) · [`RELEASE_NOTES_v1.7.1.md`](../RELEASE_NOTES_v1.7.1.md) · [`RELEASE_NOTES_v1.7.2.md`](../RELEASE_NOTES_v1.7.2.md) · [`RELEASE_NOTES_v1.7.3.md`](../RELEASE_NOTES_v1.7.3.md) · [`RELEASE_NOTES_v1.7.4.md`](../RELEASE_NOTES_v1.7.4.md) · [`RELEASE_NOTES_v1.7.5.md`](../RELEASE_NOTES_v1.7.5.md) |
-| 本版变更 | 见下文「v1.7.5」；提交顺序以 `git log` 为准 |
+| 历史发布说明 | [`RELEASE_NOTES_v1.0.1.md`](../RELEASE_NOTES_v1.0.1.md) · [`RELEASE_NOTES_v1.4.0.md`](../RELEASE_NOTES_v1.4.0.md) · [`RELEASE_NOTES_v1.5.0.md`](../RELEASE_NOTES_v1.5.0.md) · [`RELEASE_NOTES_v1.6.0.md`](../RELEASE_NOTES_v1.6.0.md) · [`RELEASE_NOTES_v1.7.0.md`](../RELEASE_NOTES_v1.7.0.md) · [`RELEASE_NOTES_v1.7.1.md`](../RELEASE_NOTES_v1.7.1.md) · [`RELEASE_NOTES_v1.7.2.md`](../RELEASE_NOTES_v1.7.2.md) · [`RELEASE_NOTES_v1.7.3.md`](../RELEASE_NOTES_v1.7.3.md) · [`RELEASE_NOTES_v1.7.4.md`](../RELEASE_NOTES_v1.7.4.md) · [`RELEASE_NOTES_v1.7.5.md`](../RELEASE_NOTES_v1.7.5.md) · [`RELEASE_NOTES_v1.7.6.md`](../RELEASE_NOTES_v1.7.6.md) |
+| 本版变更 | 见下文「v1.7.6」；提交顺序以 `git log` 为准 |
 | 发布分支 | `main`（推送至 `origin/main`） |
 
 ## 已发布基线（v1.0.1）
@@ -309,6 +309,14 @@ GitHub 代理备选与 Markdown 更新说明：
 - 自更新保留 `frontend/node_modules/`，但替换 `frontend/dist` 与 `frontend/package.json` / `frontend/package-lock.json`；`manage.py build_frontend` 检测到 `package-lock.json` 比 `node_modules/.package-lock.json` 新时自动执行 `npm ci`，避免手动重建前端时残留旧依赖。
 - 同步文档；验证 Python **47/47**、前端 **185/185**、`npm run build`、`py_compile`、`git diff --check`。
 - **版本**：统一升至 `1.7.5`（`VERSION` 为唯一版本源，前端包与锁文件、`version.js`、`index.html` 同步）。
+
+## v1.7.6
+
+版本维护与自更新链路验证版本：
+
+- 版本号统一升至 `1.7.6`（`VERSION` 为唯一版本源，前端包与锁文件、`version.js`、`index.html` 同步；后端统一由 `updater.read_version` 读取）。
+- 用于验证 v1.7.5 → v1.7.6 在线自更新：Markdown 更新说明、GitHub 代理备选、下载进度、常驻「正在更新」弹窗与启动自愈链路。
+- 验证：Python **47/47**、前端 **185/185**、`npm run build`、`py_compile`、`git diff --check` 与文档相对链接校验通过。
 
 ## 已知限制
 
