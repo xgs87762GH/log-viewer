@@ -6,10 +6,10 @@
 
 | 项 | 值 |
 | --- | --- |
-| 当前版本 | `1.7.0` |
+| 当前版本 | `1.7.1` |
 | 版本源 | `VERSION`（唯一源）；前端包与锁文件、`frontend/src/constants/version.js`、`frontend/index.html` 需同步；后端统一由 `updater.read_version` 读取（兼容 BOM，无硬编码兜底） |
-| 历史发布说明 | [`RELEASE_NOTES_v1.0.1.md`](../RELEASE_NOTES_v1.0.1.md) · [`RELEASE_NOTES_v1.4.0.md`](../RELEASE_NOTES_v1.4.0.md) · [`RELEASE_NOTES_v1.5.0.md`](../RELEASE_NOTES_v1.5.0.md) · [`RELEASE_NOTES_v1.6.0.md`](../RELEASE_NOTES_v1.6.0.md) · [`RELEASE_NOTES_v1.7.0.md`](../RELEASE_NOTES_v1.7.0.md) |
-| 本版变更 | 见下文「v1.7.0」；提交顺序以 `git log` 为准 |
+| 历史发布说明 | [`RELEASE_NOTES_v1.0.1.md`](../RELEASE_NOTES_v1.0.1.md) · [`RELEASE_NOTES_v1.4.0.md`](../RELEASE_NOTES_v1.4.0.md) · [`RELEASE_NOTES_v1.5.0.md`](../RELEASE_NOTES_v1.5.0.md) · [`RELEASE_NOTES_v1.6.0.md`](../RELEASE_NOTES_v1.6.0.md) · [`RELEASE_NOTES_v1.7.0.md`](../RELEASE_NOTES_v1.7.0.md) · [`RELEASE_NOTES_v1.7.1.md`](../RELEASE_NOTES_v1.7.1.md) |
+| 本版变更 | 见下文「v1.7.1」；提交顺序以 `git log` 为准 |
 | 发布分支 | `main`（推送至 `origin/main`） |
 
 ## 已发布基线（v1.0.1）
@@ -33,7 +33,8 @@
 | 设置页 | `bdc5bbe` | 弹窗改独立视图 `?view=settings`；一级导航加入口、移除底部齿轮；分区锚点、草稿保存与三套主题用例 |
 | 日志主题 | v1.4.0 | 日志内容主题独立于站点：6 预设 + 14 色自定义 + 实时预览；设置页改顶部 Tab，外观内分段切换站点 / 日志主题 |
 | 自更新与配置管理 | `236d9f5` 等（v1.5.0 / v1.6.0） | 自更新执行器与发布链路、设置页环境 / 服务可视化配置、后端 `ConfigStore` 领域重构与预览资源校验 |
-| 审查与打磨 | v1.6.0 之后（未发布） | MRO 直链在日志窗口内查看、服务弹窗、统一顶层 `baseUrl`、每日更新检查、配置归档与缓存 / 锁 / 版本读取健壮性修复、公共工具去重 |
+| 审查与打磨 | v1.7.0 | MRO 直链在日志窗口内查看、服务弹窗、统一顶层 `baseUrl`、每日更新检查、配置归档与缓存 / 锁 / 版本读取健壮性修复、公共工具去重 |
+| 多端口隔离 | v1.7.1 | 默认 8090 + `--port` 指定端口、按端口 PID 与日志隔离、Launcher Hub 适配器透传端口 |
 
 ## v1.0.2
 
@@ -244,6 +245,20 @@ MRO 直链体验、服务配置弹窗、更新检查节奏与全项目架构 / �
 - 前端单测 **181/181** 通过，`npm run build` 通过。
 - Python 单测 **38/38** 通过（`tests/test_updater.py` 20 例 + `tests/test_logcache.py` 10 例 + `tests/test_config_store.py` 8 例）；`py_compile` 与 `git diff --check` 通过。
 - **版本**：统一升至 `1.7.0`（`VERSION` 为唯一版本源，前端包与锁文件、`version.js`、`index.html` 同步）。
+
+## v1.7.1
+
+多端口启动与 Launcher Hub 隔离：
+
+- 默认 8090 不变，`--port` / `-p` / `--port=<端口>` 支持指定端口；`.runtime/pids.json` 以 `servers` 按端口记录各实例，顶层 `server` / `port` / `cwd` 仅代表默认 8090（兼容旧版与 Launcher Hub）。
+- 自定义端口使用独立日志 `.runtime/server-<port>.log`；`stop` / `status` / 自更新停服与 PID 解析均按端口隔离，互不误杀；Launcher Hub 的 `start.cmd` / `stop.cmd` 显式传入 `launcher.json` 端口（默认 8090）。
+- 同步 `README.md`、`LAUNCHER.md`，新增 `tests/test_manage_ports.py` 4 例。
+
+**验证**
+
+- Python 单测 **42/42**、前端单测 **181/181**、`py_compile`、`git diff --check` 与文档相对链接校验通过。
+- 双端口实测：8090（Launcher Hub 入口）与 8091（`--port 8091`）同时健康；Hub `stop.cmd` 仅关闭 8090，8091 持续正常；`status.cmd -Json` 为 `running`，`start.cmd` 幂等启动成功。
+- **版本**：统一升至 `1.7.1`（`VERSION` 为唯一版本源，前端包与锁文件、`version.js`、`index.html` 同步）。
 
 ## 已知限制
 

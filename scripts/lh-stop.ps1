@@ -30,7 +30,9 @@ if (-not $python) {
 
 Write-LhLog ('stop: stopping Log Viewer on port ' + $port)
 try {
-    $null | & $python -c "import manage; manage.stop_own_services()"
+    # 只停止 launcher.json 指定端口（默认 8090）的实例，不影响其它 --port 实例
+    $pyCode = "import manage; manage.APP_PORT = $port; manage.stop_own_services()"
+    $null | & $python -c $pyCode
 } catch {
     Write-LhLog ('stop failed: ' + $_.Exception.Message) 'ERROR'
     exit 1

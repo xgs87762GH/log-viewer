@@ -15,3 +15,10 @@
 导入方法：Launcher Hub → ＋ 添加 → 选择脚本或程序… → 文件类型选「清单文件」→
 选择本目录的 `launcher-hub.import.json`（也可以直接把它拖进 Hub 窗口）。
 导入前不需要先启动或停止当前服务。
+
+## 端口与 Launcher Hub 隔离
+
+- Hub 默认使用 **8090**：`launcher.json` / `launcher-hub.import.json` 中的 `port`、`url`、`health.url` 均为 8090；`start.cmd` / `stop.cmd` / `status.cmd` 会把该端口传给 `manage.py`，与清单保持一致。
+- 需要自定义端口时用 `python manage.py start --port 8091`（或 `-p 8091` / `--port=8091`）；`stop` / `status` / `restart` / `open` / `update` 同样支持 `--port`。
+- `.runtime/pids.json` 以 `servers` 按端口记录各实例，顶层 `server` / `port` / `cwd` 只表示默认 8090；自定义端口使用独立日志 `.runtime/server-<port>.log`。因此手动指定端口启动的实例不会覆盖 Hub 的 8090 记录，Hub 的 `stop.cmd` 也只结束清单指定端口的实例，不会误杀其它端口。
+- 若修改 `launcher.json` 的 `port`，请同步修改 `url` 与 `launcher-hub.import.json` 中的 `ports` / `homeUrl` / `health.url`。

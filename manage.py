@@ -51,7 +51,8 @@ FRONTEND_WATCH_PATHS = (
     "package-lock.json",
 )
 
-APP_PORT = 8090
+DEFAULT_PORT = 8090
+APP_PORT = DEFAULT_PORT
 DEV_UI_PORT = 5173
 APP_URL = f"http://localhost:{APP_PORT}"
 DEV_UI_URL = f"http://localhost:{DEV_UI_PORT}"
@@ -94,6 +95,50 @@ def load_pids() -> dict:
 def save_pids(pids: dict):
     ensure_runtime()
     PID_FILE.write_text(json.dumps(pids, indent=2), encoding="utf-8")
+
+
+# pids.json 多端口约定：
+#   "servers": {"8090": pid, "8091": pid}  —— 按端口记录所有本目录实例
+#   顶层 server / port / cwd                —— 仅表示默认端口 8090（兼容旧版与 Launcher Hub）
+# 这样指定端口启动的实例不会覆盖默认端口记录，也不会被默认端口的 stop 误杀。
+def server_log_for(port: int) -> Path:
+    """默认端口沿用 server.log；自定义端口独立日志，避免多实例互相裁剪/争用。"""
+    return SERVER_LOG if int(port) == DEFAULT_PORT else RUNTIME / f"server-{int(port)}.log"
+
+
+def server_pid_for(pids: dict, port: int) -> int | None:
+    servers = pids.get("servers")
+    if isinstance(servers, dict) and str(int(port)) in servers:
+        return servers[str(int(port))]
+    if int(port) == DEFAULT_PORT:
+        return pids.get("server") or pids.get("backend")
+    return None
+
+
+def set_server_pid(pids: dict, port: int, pid: int):
+    servers = pids.get("servers")
+    if not isinstance(servers, dict):
+        servers = {}
+    servers[str(int(port))] = int(pid)
+    pids["servers"] = servers
+    if int(port) == DEFAULT_PORT:
+        pids["server"] = int(pid)
+        pids.pop("backend", None)
+        pids["port"] = DEFAULT_PORT
+        pids["cwd"] = str(HERE)
+
+
+def remove_server_pid(pids: dict, port: int):
+    servers = pids.get("servers")
+    if isinstance(servers, dict):
+        servers.pop(str(int(port)), None)
+        if not servers:
+            pids.pop("servers", None)
+    if int(port) == DEFAULT_PORT:
+        pids.pop("server", None)
+        pids.pop("backend", None)
+        pids.pop("port", None)
+        pids.pop("cwd", None)
 
 
 def _tail_bytes(path: Path, keep_lines: int, chunk: int = 64 * 1024) -> bytes:
@@ -169,14 +214,34 @@ def cleanup_stale_pids() -> list[str]:
     if not pids:
         return []
     stale: list[str] = []
+    servers = pids.get("servers")
+    if isinstance(servers, dict):
+        for port, pid in list(servers.items()):
+            if not pid_alive(pid):
+                del servers[port]
+                stale.append(f"servers[{port}]={pid}")
+        if not servers:
+            pids.pop("servers", None)
     for key in ("server", "backend", "frontend"):
         pid = pids.get(key)
+        if key in ("server", "backend") and isinstance(servers, dict):
+            # 默认端口的顶层字段以 servers 为准，避免两个视图不一致
+            if servers.get(str(DEFAULT_PORT)):
+                pids.pop(key, None)
+                continue
         if not pid:
             pids.pop(key, None)
             continue
         if not pid_alive(pid):
             pids.pop(key, None)
             stale.append("{}={}".format(key, pid))
+    if isinstance(servers, dict) and servers.get(str(DEFAULT_PORT)):
+        pids["server"] = servers[str(DEFAULT_PORT)]
+        pids["port"] = DEFAULT_PORT
+        pids["cwd"] = str(HERE)
+    elif "port" in pids and not pids.get("server"):
+        pids.pop("port", None)
+        pids.pop("cwd", None)
     if stale:
         save_pids(pids)
     return stale
@@ -415,7 +480,7 @@ def start_server(ensure_ui: bool = True, force_build: bool = False, skip_preflig
 
     if port_in_use(APP_PORT):
         pids = load_pids()
-        own = pids.get("server") or pids.get("backend")
+        own = server_pid_for(pids, APP_PORT)
         owners = port_owner_pids(APP_PORT)
         if is_own_server(own, owners):
             print(f"  [*] 本目录服务已在端口 {APP_PORT} 运行")
@@ -432,25 +497,22 @@ def start_server(ensure_ui: bool = True, force_build: bool = False, skip_preflig
         return False
 
     py = sys.executable
-    trimmed = trim_server_log()
+    log_path = server_log_for(APP_PORT)
+    trimmed = trim_server_log(log_path)
     if trimmed:
         print(f"  [*] {trimmed}")
     print(f"  [+] 启动单进程服务 (port {APP_PORT})...")
-    pid = spawn([py, "server.py", "--port", str(APP_PORT)], HERE, SERVER_LOG)
+    pid = spawn([py, "server.py", "--port", str(APP_PORT)], HERE, log_path)
     pids = load_pids()
-    pids["server"] = pid
-    # 兼容旧字段
-    pids.pop("backend", None)
-    pids["port"] = APP_PORT
-    pids["cwd"] = str(HERE)
+    set_server_pid(pids, APP_PORT, pid)
     save_pids(pids)
 
     if wait_port(APP_PORT, 8):
         print(f"  [√] 已启动  PID={pid}  目录={HERE}")
         print(f"  [√] 访问地址: {APP_URL}")
-        print(f"  [*] 运行日志: {SERVER_LOG}")
+        print(f"  [*] 运行日志: {log_path}")
         return True
-    print(f"  [!] 启动超时，请查看日志: {SERVER_LOG}")
+    print(f"  [!] 启动超时，请查看日志: {log_path}")
     return False
 
 
@@ -524,37 +586,57 @@ def start_dev():
 
 
 def stop_own_services() -> set[int]:
-    """结束本目录启动的服务；端口兜底只处理确认属于本服务的进程。
+    """结束本目录在 APP_PORT 上启动的服务；端口兜底只处理确认属于本服务的进程。
 
+    多端口隔离：只读取/移除当前 APP_PORT 的记录，不触碰 pids.json 中其它端口的实例
+    （例如 Launcher Hub 管理的默认 8090 与手动 --port 8091 启动的实例互不影响）。
     关闭前先取进程描述（PID / 目录 / 命令），因为进程结束后就查不到了。
     """
     pids = load_pids()
     cwd_hint = pids.get("cwd", "")
     stopped: set[int] = set()
+    stop_vite = int(APP_PORT) == DEFAULT_PORT
 
-    # 1) 只结束本目录记录在案的进程
-    for name, key in (
-        ("单进程服务", "server"),
-        ("单进程服务", "backend"),  # 兼容旧 PID
-        ("Vite", "frontend"),
-    ):
+    # 1) 只结束当前端口记录在案的进程
+    server_keys = ("server", "backend") if int(APP_PORT) == DEFAULT_PORT else ()
+    for key in server_keys:
         pid = pids.get(key)
-        if not pid_alive(pid):
-            continue
+        if pid and pid_alive(pid) and pid not in stopped:
+            desc = format_desc(pid, cwd_hint)
+            if kill_pid(pid):
+                print(f"  [√] 已关闭 单进程服务:")
+                print(f"      {desc}")
+                stopped.add(pid)
+            else:
+                print(f"  [!] 关闭 单进程服务 失败（可能权限不足）:")
+                print(f"      {desc}")
+    pid = server_pid_for(pids, APP_PORT)
+    if pid and pid_alive(pid) and pid not in stopped:
         desc = format_desc(pid, cwd_hint)
         if kill_pid(pid):
-            print(f"  [√] 已关闭 {name}:")
+            print(f"  [√] 已关闭 单进程服务:")
             print(f"      {desc}")
             stopped.add(pid)
         else:
-            print(f"  [!] 关闭 {name} 失败（可能权限不足）:")
+            print(f"  [!] 关闭 单进程服务 失败（可能权限不足）:")
             print(f"      {desc}")
+    if stop_vite:
+        pid = pids.get("frontend")
+        if pid_alive(pid):
+            desc = format_desc(pid, cwd_hint)
+            if kill_pid(pid):
+                print(f"  [√] 已关闭 Vite:")
+                print(f"      {desc}")
+                stopped.add(pid)
+            else:
+                print(f"  [!] 关闭 Vite 失败（可能权限不足）:")
+                print(f"      {desc}")
 
-    # 2) 端口兜底：仅结束确认是本服务（server.py / vite）的进程，其它只提示
-    for name, port, marks in (
-        ("单进程服务", APP_PORT, SERVER_MARKS),
-        ("Vite", DEV_UI_PORT, VITE_MARKS),
-    ):
+    # 2) 端口兜底：仅检查当前端口（及默认端口下的 Vite），只结束确认是本服务的进程
+    checks = [("单进程服务", APP_PORT, SERVER_MARKS)]
+    if stop_vite:
+        checks.append(("Vite", DEV_UI_PORT, VITE_MARKS))
+    for name, port, marks in checks:
         for pid in port_owner_pids(port):
             if pid in stopped:
                 continue
@@ -573,7 +655,11 @@ def stop_own_services() -> set[int]:
                 print(f"  [!] 端口 {port} 被其它进程占用，未自动关闭:")
                 print(f"      {format_desc(pid)}")
 
-    save_pids({})
+    # 只移除当前端口的记录，保留其它端口实例
+    remove_server_pid(pids, APP_PORT)
+    if stop_vite and not pid_alive(pids.get("frontend")):
+        pids.pop("frontend", None)
+    save_pids(pids)
     return stopped
 
 
@@ -586,8 +672,8 @@ def stop_all():
 def show_status():
     print("\n服务状态:")
     pids = load_pids()
-    sid = pids.get("server") or pids.get("backend")
-    print(status_line("单进程服务", APP_PORT, sid))
+    sid = server_pid_for(pids, APP_PORT)
+    print(status_line(f"单进程服务 (port {APP_PORT})", APP_PORT, sid))
 
     # 端口在听时说明归属：是本目录启动的，还是被外部进程占用
     if port_in_use(APP_PORT):
@@ -600,6 +686,12 @@ def show_status():
             for owner in owners:
                 hint = own_cwd if owner == sid else ""
                 print(f"      {format_desc(owner, hint)}")
+
+    servers = pids.get("servers")
+    if isinstance(servers, dict):
+        others = [p for p in servers if int(p) != int(APP_PORT) and pid_alive(servers[p])]
+        if others:
+            print("      其它端口实例: " + "、".join(f"{p} (PID={servers[p]})" for p in sorted(others, key=int)))
 
     print(status_line("Vite(开发)", DEV_UI_PORT, pids.get("frontend")))
     print(f"\n  日常访问: {APP_URL}")
@@ -628,10 +720,13 @@ def read_text_auto(path: Path) -> str:
 
 
 def resolve_server_log() -> Path:
-    if SERVER_LOG.exists():
-        return SERVER_LOG
-    old = RUNTIME / "backend.log"
-    return old if old.exists() else SERVER_LOG
+    current = server_log_for(APP_PORT)
+    if current.exists():
+        return current
+    if APP_PORT == DEFAULT_PORT:
+        old = RUNTIME / "backend.log"
+        return old if old.exists() else SERVER_LOG
+    return SERVER_LOG if SERVER_LOG.exists() else current
 
 
 def tail_file(path: Path, lines: int = 40, follow: bool = False):

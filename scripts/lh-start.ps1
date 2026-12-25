@@ -37,7 +37,9 @@ if (-not $python) {
 
 Write-LhLog ('start: starting Log Viewer on port ' + $port)
 try {
-    $null | & $python -c "import manage, sys; sys.exit(0 if manage.start_server(ensure_ui=True) else 1)"
+    # 端口来自 launcher.json（默认 8090）；与手动 --port 启动的实例互不干扰
+    $pyCode = "import manage, sys; manage.APP_PORT = $port; manage.APP_URL = 'http://localhost:' + str($port); sys.exit(0 if manage.start_server(ensure_ui=True) else 1)"
+    $null | & $python -c $pyCode
     $code = $LASTEXITCODE
 } catch {
     Write-LhLog ('start failed: ' + $_.Exception.Message) 'ERROR'

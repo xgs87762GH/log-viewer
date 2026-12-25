@@ -928,7 +928,10 @@ def _stop_server(root: Path, port: int, server_pid: int = 0) -> None:
                     killed.add(pid)
                     _log_line(root, "已关闭占用端口 {} 的服务进程 PID={}".format(port, pid))
     try:
-        manage.save_pids({})
+        import manage
+        pids = manage.load_pids()
+        manage.remove_server_pid(pids, port)
+        manage.save_pids(pids)
     except Exception:
         pass
 
@@ -1051,7 +1054,7 @@ def _resolve_server_pid(port: int, explicit: int | None = None) -> int:
     try:
         import manage
         pids = manage.load_pids()
-        pid = pids.get("server") or pids.get("backend")
+        pid = manage.server_pid_for(pids, port)
         if pid and _pid_alive(pid):
             return int(pid)
     except Exception:
