@@ -5,6 +5,7 @@
 
 export const REQUEST_TIMEOUT_MS = 10_000
 export const CONFIG_TIMEOUT_MS = 10_000
+export const CONFIG_BACKEND_TIMEOUT_MS = 15_000
 export const JSON_TIMEOUT_MS = 8_000
 export const DIR_TIMEOUT_MS = 12_000
 /** 日志正文：尾部 10MB 在慢链路上仍可完成，但不再无限等待 */

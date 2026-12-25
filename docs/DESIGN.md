@@ -42,18 +42,23 @@
 | `utils/downloadName.js` | 下载命名清洗（与后端 `_safe_download_name` 同步字符集与上限） |
 | `utils/configBundle.js` | 配置段的唯一 descriptor（`SECTION_DEFS`）与归档组装 / 校验 / 摘要 |
 | `utils/versionCheck.js` | 语义化版本解析 / 比较、最新 tag 选取、更新检查缓存解析与更新阶段判定 |
+| `utils/logsConfig.js` | 环境 / 服务配置纯领域函数：草稿、校验与不可变增删改 |
+| `utils/configError.js` | 配置后端错误文案（导入导出与服务管理共用） |
 | `constants/versionCheck.js` | 更新 API 路径、发布页链接与阶段文案常量 |
 | `composables/useConfigTransfer.js` | 配置导入导出编排：按 `SECTION_DEFS` 遍历读写 |
 | `composables/useVersionCheck.js` | 版本检查编排：调用 `/api/update/check`、1 小时缓存、请求去重、失败静默降级 |
+| `composables/useLogsConfigAdmin.js` | 环境 / 服务配置编排：读写 `/api/config/*`、保存后热重载与导航校正 |
+| `config_store.py` | 后端配置仓库：读取、结构校验、备份、原子写与导入（`ConfigStore`） |
 | `updater.py` | 自更新服务端：检查 Release、下载校验、安全解压、备份、原子替换、健康检查与回滚 |
 
 ## 状态唯一来源
 
 所有 composable 都是**模块级单例**，组件之间不靠父子 ref 传递共享状态：
 
-`useLogs`、`useNavigation`、`useSettings`、`useLogViewFilters`、`useLogSearchTools`、`useConfigTransfer`、`useVersionCheck`、`usePresence`、`useAccessLog`、`useToast`。
+`useLogs`、`useNavigation`、`useSettings`、`useLogViewFilters`、`useLogSearchTools`、`useConfigTransfer`、`useLogsConfigAdmin`、`useVersionCheck`、`usePresence`、`useAccessLog`、`useToast`。
 
-- `useNavigation`：视图 / 环境 / 服务 / 级别 / 文件 / 设置板块；地址栏双向同步，刷新可还原；侧栏「有更新」经 `openSettingsSection('update')` 直达更新板块。
+- `useNavigation`：视图 / 环境 / 服务 / 级别 / 文件 / 设置板块；地址栏双向同步，刷新可还原；侧栏「有更新」经 `openSettingsSection('update')` 直达更新板块；`reload()` 在校验/配置变更后校正已失效的环境、服务、主机与文件选择。
+- 配置管理分层（Store + 领域纯函数 + 编排）：后端 `ConfigStore` 注入根目录便于测试，集中校验与原子写；前端 `utils/logsConfig.js` 不碰 Vue/DOM/网络，保留未暴露扩展字段并基于结构共享做不可变更新；`useLogsConfigAdmin` 负责网络与热重载，组件只做表单与渲染。新增字段时只改领域函数与表单，不扩散到网络层。
 - `useLogs`：配置、URL 构造、拉正文、目录探测。**构造 URL 与缓存键必须显式传 `envKey`**；索引按模块持久化，打开时只判断「今日是否已刷新」，失败不抹掉旧索引；日志正文无轮询，只在打开 / 切换 / 刷新时拉取。
 - `useLogViewFilters` 与 `useLogSearchTools` 严格隔离：过滤词进 `includeTerms` / `excludeTerms` 并触发 Worker 过滤；**高亮词与查找词绝不混入过滤条件**，只负责染色与定位。
 - `useSettings`：配置持久化 + 写入 CSS 变量；`needsReload` 只比较 `maxLines` / `tailMB`。
@@ -74,7 +79,7 @@ components/
 ├── viewer/      # LogViewer + 右侧工具抽屉、过滤、高亮、查找、历史文件、折叠、上下文、置顶/置底
 ├── dashboard/   # Dashboard
 ├── stats/       # AccessStats
-└── settings/    # SettingsPage + Appearance / Typography / Behavior / ConfigTransfer / Update
+└── settings/    # SettingsPage + Appearance / Typography / Behavior / Services / ConfigTransfer / Update
 ```
 
 新增导航 UI 放 `nav/`，仅日志页使用的控件放 `viewer/`，避免污染其它视图。

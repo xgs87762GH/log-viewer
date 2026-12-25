@@ -160,9 +160,25 @@ function initUrlSync() {
   })
 }
 
+/** 服务配置变更后校正当前环境 / 服务 / 主机选择，避免指向已删除项 */
+function reconcileConfigSelection() {
+  const keys = envKeys.value
+  if (!keys.includes(state.env)) state.env = keys[0] || ''
+  const list = logs.getServices(state.env)
+  if (!Number.isInteger(state.selectedIdx) || state.selectedIdx < 0 || state.selectedIdx >= list.length) {
+    state.selectedIdx = 0
+  }
+  const svc = list[state.selectedIdx]
+  const hosts = logs.getServiceHosts(svc)
+  if (state.activeHost && !hosts.includes(state.activeHost)) state.activeHost = ''
+  if (!svc) state.routeFile = ''
+  scheduleWriteUrl()
+}
+
 function reload() {
   state.navL1Collapsed = localStorage.getItem(L1_KEY) === '1'
   state.navL2Collapsed = localStorage.getItem(L2_KEY) === '1'
+  reconcileConfigSelection()
 }
 
 function setView(view) {

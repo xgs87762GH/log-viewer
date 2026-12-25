@@ -103,6 +103,17 @@ def build_frontend() -> None:
         raise SystemExit("前端构建失败：缺少 frontend/dist/index.html")
 
 
+
+def verify_dist_assets(stage: Path) -> None:
+    """校验 dist/index.html 引用的 /assets/* 文件确实存在，避免发布后预览资源 404。"""
+    index = stage / "frontend" / "dist" / "index.html"
+    html = index.read_text(encoding="utf-8")
+    refs = re.findall(r'(?:src|href)="(/assets/[^"]+)"', html)
+    missing = [ref for ref in refs if not (stage / "frontend" / "dist" / ref.lstrip("/")).is_file()]
+    if missing:
+        raise SystemExit("frontend/dist/index.html 引用了不存在的资源：{}".format(", ".join(missing)))
+
+
 def stage_project(stage: Path, version: str, asset_name: str) -> int:
     shutil.copytree(HERE, stage, ignore=_ignore, dirs_exist_ok=False)
     required = ["server.py", "updater.py", "manage.py", "VERSION",
@@ -110,6 +121,7 @@ def stage_project(stage: Path, version: str, asset_name: str) -> int:
     for rel in required:
         if not (stage / rel).exists():
             raise SystemExit("发布包缺少必要文件：{}".format(rel))
+    verify_dist_assets(stage)
     manifest = {
         "version": version,
         "asset": asset_name,

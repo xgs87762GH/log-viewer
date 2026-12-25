@@ -82,7 +82,7 @@
  * 保存仍走 settings.commit()，保留 apply/save/onCommit(needsReload) 契约。
  */
 import { reactive, computed, ref, onMounted, onActivated, onDeactivated, onBeforeUnmount, nextTick, watch } from 'vue'
-import { Brush, EditPen, Operation, Folder, Refresh } from '@element-plus/icons-vue'
+import { Brush, EditPen, Operation, Folder, Refresh, Connection } from '@element-plus/icons-vue'
 import { useSettings } from '../../composables/useSettings'
 import { useToast } from '../../composables/useToast'
 import { useNavigation } from '../../composables/useNavigation'
@@ -99,7 +99,7 @@ const sectionComponents = Object.fromEntries(
     mod.default,
   ]),
 )
-const sectionIcons = { Brush, EditPen, Operation, Folder, Refresh }
+const sectionIcons = { Brush, EditPen, Operation, Folder, Refresh, Connection }
 
 const settings = useSettings()
 const toast = useToast()

@@ -7,7 +7,7 @@
 | 层次 | 技术 |
 | --- | --- |
 | 前端 | Vue 3 + Vite + Element Plus（按需引入） |
-| 后端 | `server.py`，单进程托管构建产物、代理、下载、访问统计与更新 API；`updater.py` 独立进程执行自更新 |
+| 后端 | `server.py`，单进程托管构建产物、代理、下载、访问统计与更新 API；`config_store.py` 负责配置文件校验/备份/原子写；`updater.py` 独立进程执行自更新 |
 | 配置 | `config/logs.json`、`config/access.json`、根目录 `.env` |
 | 数据 | 日志来自远端 LogIndex 服务；访问统计存 SQLite `data/access.db` |
 | 运维 | `manage.py` / `manage.bat` |
@@ -40,7 +40,7 @@ flowchart TD
 | 仪表盘 `dashboard` | `Dashboard.vue` | 环境切换、模块列表、探测级别、下载 |
 | 日志聚合 `viewer` | `LogViewer.vue` | 日志阅读与搜索工具区 |
 | 统计 `stats` | `AccessStats.vue` | 在线与访问事件（白名单可见） |
-| 设置 `settings` | `SettingsPage.vue` | 顶部 Tab 切换外观 / 字体 / 行为 / 配置 / 更新五板块；外观内分段「站点主题（`SettingsSiteTheme`）/ 日志主题（`SettingsLogTheme`）」；偏好草稿保存后生效 |
+| 设置 `settings` | `SettingsPage.vue` | 顶部 Tab 切换外观 / 字体 / 行为 / 服务 / 配置 / 更新六板块；外观内分段「站点主题（`SettingsSiteTheme`）/ 日志主题（`SettingsLogTheme`）」；偏好草稿保存后生效 |
 
 - `App.vue` 用 `keep-alive` + `defineAsyncComponent` 分发，二级导航**仅在 `viewer` 挂载**。
 - 一级导航四项：仪表盘 / 日志聚合 / 统计 / 设置；两级侧栏可分别折叠（本地持久化）。
@@ -57,10 +57,10 @@ frontend/src/
 │   │                 # LogToolsDrawer、LogHighlightBar、LogFindBar、LogHistoryBar
 │   ├── dashboard/    # Dashboard
 │   ├── stats/        # AccessStats
-│   └── settings/     # SettingsPage + Appearance / Typography / Behavior / ConfigTransfer / Update
+│   └── settings/     # SettingsPage + Appearance / Typography / Behavior / Services / ConfigTransfer / Update
 ├── composables/      # useLogs / useNavigation / useSettings / useLogViewFilters
 │                     # useLogSearchTools / useConfigTransfer / usePresence / useAccessLog / useToast
-│                     # useVersionCheck
+│                     # useVersionCheck / useLogsConfigAdmin
 ├── constants/        # logLevels / logFileRules / logHighlightRules / logContextConfig
 │                     # themes / timing / settingsOptions / logSearchTools / version
 │                     # storageKeys（所有本地存储键的唯一来源）/ versionCheck
@@ -69,7 +69,7 @@ frontend/src/
 │                     # highlightTerms / toolDrawerState / filterHistory / logDownload
 │                     # logContextWindow / logTextMetrics / dirListing / logTime
 │                     # serviceHosts / color
-│                     # downloadName / configBundle / versionCheck
+│                     # downloadName / configBundle / versionCheck / logsConfig / configError
 ├── workers/          # logProcess.worker.js
 └── styles/           # global.css（静态 token、UI 原子类、v-html 样式）
 ```
@@ -86,8 +86,8 @@ frontend/src/
 | `GET /api/download?url=&file=` | 不带 tail，整文件流式下载，带附件头与总大小 |
 | `POST /api/access/hello\|ping\|event` | 在线心跳与操作埋点 |
 | `GET /api/access/me\|online\|recent\|summary` | 统计查询，后三者仅白名单 IP |
-| `GET /api/config/export` | 返回 `logs.json` / `access.json`，仅白名单 IP |
-| `POST /api/config/import` | 写回服务端配置，仅白名单 IP；1MB 上限、结构校验、备份后原子写 |
+| `GET /api/config/export` | 返回 `logs.json` / `access.json`，仅白名单 IP；由 `ConfigStore` 读取 |
+| `POST /api/config/import` | 写回服务端配置，仅白名单 IP；1MB 上限、详细结构校验（`ConfigError` 消息直接返回）、`backup/` 自动备份后原子写；包含 `logs` 时前端热重载配置并校正导航选择 |
 | `GET /api/health` | 返回 `{status, version, pid, uptime}`，供更新后健康检查与冒烟验证 |
 | `GET /api/update/check?force=1` | 后端请求 GitHub Release 与校验清单 `release.json`，返回最新版本、更新说明、包地址与 sha256；缓存 30 分钟，失败返回原因 |
 | `POST /api/update/apply` | 任意用户可触发（不校验 IP 白名单）；拉起独立 `updater.py --apply` 进程并返回 202；并发触发返回 409 |
@@ -95,6 +95,8 @@ frontend/src/
 | `POST /api/update/rollback` | 触发独立进程从 `backup/update-*.zip` 回滚并重启 |
 
 `/api/download` 的路由必须排在 SPA fallback 之前；只有 `/assets/` 下带 hash 的构建产物设置了 7 天强缓存，`index.html` 为 `no-cache`。代理响应默认不缓存日志正文，**唯一例外是归档文件的尾部片段**：用户自己请求过一次后落盘到 `data/logcache`，二次查看命中本地，按字节 LRU 淘汰（`logcache.py`、`config/cache.json`）。活跃文件永不缓存。
+
+配置管理分层：`config_store.py` 的 `ConfigStore(root)` 统一配置读取、校验、备份与原子写（`server.py` 仅做 HTTP 适配）；前端 `utils/logsConfig.js` 以不可变纯函数完成环境 / 服务草稿校验与增删改，`composables/useLogsConfigAdmin.js` 负责网络编排与热重载，`SettingsServices.vue` 只做渲染交互。`/config/*` 仅允许读取 `config/` 下平铺文件，明确拒绝 `access.json`、路径分隔符与 `..`。
 
 版本检查与自更新：前端只调用同源 `/api/update/check`，由后端直连 GitHub Release（公开只读 API，忽略系统代理），读取 `log-viewer-v<ver>.zip` 与 `release.json` 校验清单；Release 不可用时退回 tags 仅做版本提示（`canUpdate=false`），失败静默降级。检查结果服务端缓存 30 分钟、前端 localStorage 缓存 1 小时。
 

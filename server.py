@@ -9,11 +9,11 @@ import urllib.error
 import os
 import argparse
 import base64
-import shutil
 import threading
 import time
 import socketserver
 import access_store
+import config_store
 import logcache
 import updater
 from envfile import load_env
@@ -59,9 +59,9 @@ def _parse_log_url(url):
 def read_version():
     try:
         with open(os.path.join(HERE, 'VERSION'), encoding='utf-8') as f:
-            return f.read().strip() or '1.5.0'
+            return f.read().strip() or '1.6.0'
     except Exception:
-        return '1.5.0'
+        return '1.6.0'
 
 
 APP_VERSION = read_version()
@@ -118,83 +118,9 @@ def _safe_download_name(raw, url):
 
 
 # ── 配置导入 / 导出（仅白名单 IP）───────────────────────────
-BACKUP_DIR = os.path.join(HERE, 'backup')
 # 服务端配置 POST body 上限；前端归档文件限 2MB（含本地段），两者语义不同
 MAX_CONFIG_BODY = 1024 * 1024
-_CONFIG_LOCK = threading.Lock()
-
-
-def _read_json_config(filename):
-    """只读取两个固定配置文件；缺失或损坏按 null 返回，不泄漏路径与堆栈。"""
-    path = os.path.join(CONFIG_DIR, filename)
-    try:
-        with open(path, 'r', encoding='utf-8') as f:
-            data = json.load(f)
-        return data if isinstance(data, dict) else None
-    except Exception:
-        return None
-
-
-def _validate_logs_config(obj):
-    """服务配置结构校验：environments → services 的 host/app 必须是字符串。"""
-    if not isinstance(obj, dict) or not isinstance(obj.get('environments'), dict):
-        return None
-    if 'baseUrl' in obj and not isinstance(obj['baseUrl'], str):
-        return None
-    for env in obj['environments'].values():
-        if not isinstance(env, dict) or not isinstance(env.get('services', []), list):
-            return None
-        for svc in env.get('services', []):
-            if not isinstance(svc, dict):
-                return None
-            if not isinstance(svc.get('host'), str) or not isinstance(svc.get('app'), str):
-                return None
-            if 'levels' in svc and not isinstance(svc['levels'], list):
-                return None
-    return obj
-
-
-def _validate_access_config(obj):
-    """访问配置按已知字段重建并夹紧数值，避免把任意内容写进白名单文件。"""
-    if not isinstance(obj, dict):
-        return None
-    out = dict(access_store.load_access_config())
-    if isinstance(obj.get('enabled'), bool):
-        out['enabled'] = obj['enabled']
-    for key, lo, hi in (
-        ('heartbeatSec', 5, 3600),
-        ('onlineTimeoutSec', 10, 86400),
-        ('retainDays', 1, 3650),
-    ):
-        value = obj.get(key)
-        if isinstance(value, int) and not isinstance(value, bool) and lo <= value <= hi:
-            out[key] = value
-    ips = obj.get('statsAllowIps')
-    if isinstance(ips, list) and all(isinstance(x, str) for x in ips):
-        out['statsAllowIps'] = ips
-    keys = ('enabled', 'heartbeatSec', 'onlineTimeoutSec', 'retainDays', 'statsAllowIps')
-    return {k: out[k] for k in keys}
-
-
-def _write_json_config(filename, obj):
-    """备份原文件 + 临时文件原子替换；返回备份文件名（空表示原本不存在）。"""
-    target = os.path.join(CONFIG_DIR, filename)
-    os.makedirs(BACKUP_DIR, exist_ok=True)
-    stamp = time.strftime('%Y%m%d-%H%M%S')
-    backup = ''
-    if os.path.isfile(target):
-        stem = os.path.splitext(filename)[0]
-        backup = os.path.join(BACKUP_DIR, '{}-{}.json'.format(stem, stamp))
-        shutil.copy2(target, backup)
-    tmp = os.path.join(BACKUP_DIR, '.{}-{}.tmp'.format(filename, stamp))
-    try:
-        with open(tmp, 'w', encoding='utf-8') as f:
-            json.dump(obj, f, ensure_ascii=False, indent=2)
-        os.replace(tmp, target)
-    finally:
-        if os.path.isfile(tmp):
-            os.remove(tmp)
-    return os.path.basename(backup) if backup else ''
+CONFIG_STORE = config_store.ConfigStore(HERE)
 
 
 class Handler(http.server.SimpleHTTPRequestHandler):
@@ -321,9 +247,10 @@ class Handler(http.server.SimpleHTTPRequestHandler):
 
     def serve_config(self, path):
         filename = path.replace('/config/', '', 1)
-        # access.json 含 IP 白名单，不通过静态配置接口暴露
-        if filename == 'access.json' or filename.endswith('/access.json'):
-            self.json_err(403, 'Forbidden')
+        # 只允许读取 config 目录下的平铺文件；access.json 含 IP 白名单，明确拒绝
+        if not filename or '/' in filename or '\\' in filename or '..' in filename \
+                or filename == 'access.json' or filename.endswith('/access.json'):
+            self.json_err(403 if 'access.json' in filename else 404, 'Forbidden' if 'access.json' in filename else 'Config not found')
             return
         filepath = os.path.join(CONFIG_DIR, filename)
         if not os.path.isfile(filepath):
@@ -345,10 +272,7 @@ class Handler(http.server.SimpleHTTPRequestHandler):
         """导出服务 / 访问配置；含内网地址与白名单，仅统计白名单 IP 可读取。"""
         if self._require_stats_ip() is None:
             return
-        self.json_ok({
-            'logs': _read_json_config('logs.json'),
-            'access': _read_json_config('access.json'),
-        })
+        self.json_ok(CONFIG_STORE.export_config())
 
     def handle_config_import(self):
         """导入配置：限白名单 IP、限 1MB、校验结构、备份后原子写入固定文件。"""
@@ -359,41 +283,18 @@ class Handler(http.server.SimpleHTTPRequestHandler):
             self.json_err(400, '配置内容为空或超过 1MB')
             return
         body = _json_body(self)
-        if 'logs' not in body and 'access' not in body:
-            self.json_err(400, '没有可导入的配置')
-            return
-
-        logs = None
-        access = None
-        if 'logs' in body:
-            logs = _validate_logs_config(body.get('logs'))
-            if logs is None:
-                self.json_err(400, 'logs 配置结构不合法')
-                return
-        if 'access' in body:
-            access = _validate_access_config(body.get('access'))
-            if access is None:
-                self.json_err(400, 'access 配置结构不合法')
-                return
-
-        written, backups = [], []
         try:
-            with _CONFIG_LOCK:
-                if logs is not None:
-                    backups.append(_write_json_config('logs.json', logs))
-                    written.append('logs.json')
-                if access is not None:
-                    backups.append(_write_json_config('access.json', access))
-                    written.append('access.json')
-                    access_store.invalidate_config_cache()
+            result = CONFIG_STORE.import_payload(
+                body, access_store.load_access_config())
+        except config_store.ConfigError as e:
+            self.json_err(400, str(e))
+            return
         except Exception as e:
             self.json_err(500, '写入配置失败: {}'.format(e))
             return
-        self.json_ok({
-            'ok': True,
-            'written': written,
-            'backups': [b for b in backups if b],
-        })
+        if 'access.json' in result.get('written', []):
+            access_store.invalidate_config_cache()
+        self.json_ok(result)
 
     def handle_cache_status(self, query):
         """返回某服务下已缓存的文件与全局用量，供前端在文件列表标记「本地」。"""

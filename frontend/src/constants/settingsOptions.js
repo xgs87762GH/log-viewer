@@ -40,6 +40,16 @@ export const SETTINGS_SECTIONS = [
     hint: '最大行数与尾部下载变化会重新拉取日志',
   },
   {
+    id: 'services',
+    icon: 'Connection',
+    component: 'SettingsServices',
+    props: {},
+    label: '服务',
+    title: '环境与服务管理',
+    desc: '新增、编辑或删除环境及其服务，保存到 config/logs.json 后立即生效',
+    hint: '写入前自动备份；需要统计白名单 IP 权限',
+  },
+  {
     id: 'config',
     icon: 'Folder',
     component: 'SettingsConfigTransfer',

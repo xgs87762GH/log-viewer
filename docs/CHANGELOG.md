@@ -6,10 +6,10 @@
 
 | 项 | 值 |
 | --- | --- |
-| 当前版本 | `1.5.0` |
+| 当前版本 | `1.6.0` |
 | 版本源 | `VERSION`（主源）、前端包与锁文件、`frontend/src/constants/version.js`、`frontend/index.html`、`server.py` / `manage.py` 兜底值 |
-| 历史发布说明 | [`RELEASE_NOTES_v1.0.1.md`](../RELEASE_NOTES_v1.0.1.md) · [`RELEASE_NOTES_v1.4.0.md`](../RELEASE_NOTES_v1.4.0.md) · [`RELEASE_NOTES_v1.5.0.md`](../RELEASE_NOTES_v1.5.0.md) |
-| 本版变更 | 见下文「v1.5.0」；提交顺序以 `git log` 为准 |
+| 历史发布说明 | [`RELEASE_NOTES_v1.0.1.md`](../RELEASE_NOTES_v1.0.1.md) · [`RELEASE_NOTES_v1.4.0.md`](../RELEASE_NOTES_v1.4.0.md) · [`RELEASE_NOTES_v1.5.0.md`](../RELEASE_NOTES_v1.5.0.md) · [`RELEASE_NOTES_v1.6.0.md`](../RELEASE_NOTES_v1.6.0.md) |
+| 本版变更 | 见下文「v1.6.0」；提交顺序以 `git log` 为准 |
 | 发布分支 | `main`（推送至 `origin/main`） |
 
 ## 已发布基线（v1.0.1）
@@ -201,6 +201,24 @@
 - Python 单测 **30/30** 通过（`tests/test_updater.py` 20 例 + `tests/test_logcache.py` 10 例），覆盖路径安全、校验失败、备份恢复、自动回滚、检查缓存/降级、下载边界与锁互斥。
 - 真实服务端端到端冒烟与边界测试 **40/40** 通过：真实进程启动 `server.py`，mock GitHub Release 驱动检查 → 应用更新 → 服务重启 → `/api/health` 新版本 → 手动回滚 → 旧版本恢复；并验证开发模式阻断、并发触发 409、私有配置/数据保留、sha256 错误拒绝、健康检查失败自动回滚、CLI `--check` / `--from` / `--rollback`。
 - 真实浏览器核对：设置页「更新」Tab 渲染、地址栏 `?view=settings&section=update` 直达、检查提示、确认更新 / 回滚、进度日志、更新完成刷新提示与回滚按钮状态；更新后刷新提示期间不再重复显示更新按钮。
+
+## v1.6.0
+
+环境与服务可视化配置、配置层重构与资源报错排查：
+
+- **环境与服务管理**：设置页新增「服务」第六板块（`SettingsServices.vue`），支持新增 / 编辑 / 删除环境（标识、名称、图标，编辑保留 `mro` 等扩展字段，至少保留一个环境）与服务（展示名、`app`、`host`、多实例额外 `hosts` 去重、级别、`baseUrl`、`urlStyle`、高级 `logFile.active/archive`），校验不通过展示字段级提示；保存走 `/api/config/import`（白名单 IP、1MB 上限、结构校验、`backup/` 自动备份、原子写）。
+- **配置热重载**：`useLogs.reloadConfig()`（`no-store`、清空内存级别缓存）、`useNavigation.reload()` 配置选择校正（删除 / 重排环境或服务后回退有效项并同步 URL）；`useConfigTransfer` 导入含 `logs` 时同样热重载，不再需要刷新页面。
+- **后端配置层重构**：新增 `config_store.py`（`ConfigStore` 仓库模式，注入根目录可测试），集中读取 / 校验 / 备份 / 原子写 / 导入；强校验 `logs.json`（环境标识、`host/app` 非空、`hosts` / `levels` 类型、`urlStyle` 枚举、`logFile`、环境 `mro`）并返回可读中文错误；同秒备份自动追加序号；`serve_config` 仅允许 `config/` 平铺文件并拒绝 `access.json` 与路径穿越；`server.py` 仅保留 HTTP 适配。
+- **前端领域与共享**：新增纯领域 `utils/logsConfig.js`（校验、草稿、不可变 CRUD、保留扩展字段）、`utils/configError.js` 共享错误文案、`CONFIG_BACKEND_TIMEOUT_MS` 共享时序常量。
+- **预览资源报错排查**：18090 报错为临时预览服务关闭后旧页面懒加载所致；正式 8090 的 `index` / `LogViewer` 等资源均 200，dist 与 Release 一致；`scripts/build-release.py` 新增 `verify_dist_assets` 校验 `index.html` 引用的 `/assets/*` 均存在，发布前阻断缺失资源。
+- **版本**：统一升至 `1.6.0`（`VERSION`、前端包与锁文件、`version.js`、`index.html`、`server.py` / `manage.py` 兜底值）。
+
+**验证**
+
+- 前端单测 **176/176** 通过（新增 `logsConfig.test.js` 9 例），`npm run build` 通过。
+- Python 单测 **38/38** 通过（`tests/test_updater.py` 20 例 + `tests/test_logcache.py` 10 例 + `tests/test_config_store.py` 8 例）。
+- 接口与浏览器核对（v1.6.0 临时预览实例，使用真实配置副本）：新增环境 UAT、添加服务（额外主机去重 / baseUrl / app 路径）、编辑服务、删除服务、删除环境、必填与重复标识校验均符合预期，每次保存均生成 `backup/` 备份；保存后仪表盘环境与导航立即热重载；控制台无错误；仓库 `config/logs.json` 未改动；正式 8090 的页面资源返回 200。
+- 发布前 `verify_dist_assets`、`git diff --check`、`py_compile` 通过。
 
 ## 已知限制
 

@@ -15,7 +15,7 @@ const readSrc = (p) => readFileSync(new URL(p, import.meta.url), 'utf8')
 
 test('分区配置 id 唯一，声明的分区组件都存在', () => {
   const ids = SETTINGS_SECTIONS.map((s) => s.id)
-  assert.deepEqual(ids, ['appearance', 'typography', 'behavior', 'config', 'update'])
+  assert.deepEqual(ids, ['appearance', 'typography', 'behavior', 'services', 'config', 'update'])
   assert.equal(new Set(ids).size, ids.length)
   for (const s of SETTINGS_SECTIONS) {
     assert.ok(s.label && s.title && s.desc && s.hint && s.icon && s.component, `${s.id} 字段完整`)
@@ -133,4 +133,21 @@ test('更新分区具备检查 / 确认 / 进度轮询 / 回滚 / 刷新提示',
 
   const page = readSrc('../src/components/settings/SettingsPage.vue')
   assert.ok(page.includes('Refresh') && page.includes('selectSection'), '设置页挂载更新图标与板块切换')
+})
+
+test('服务管理分区具备环境/服务 CRUD 与保存热重载编排', () => {
+  const services = readSrc('../src/components/settings/SettingsServices.vue')
+  assert.ok(services.includes('useLogsConfigAdmin'))
+  assert.ok(services.includes('applyEnvironment') && services.includes('applyService'))
+  assert.ok(services.includes('removeEnvironment') && services.includes('removeService'))
+  assert.ok(services.includes('新增环境') && services.includes('添加服务'))
+  assert.ok(services.includes('确认删除') && services.includes('至少保留一个环境'))
+  assert.ok(services.includes('hostsExtra') === false && services.includes('extraHosts'))
+  const admin = readSrc('../src/composables/useLogsConfigAdmin.js')
+  assert.ok(admin.includes('/api/config/export') && admin.includes('/api/config/import'))
+  assert.ok(admin.includes('reloadConfig') && admin.includes('reload?.()'))
+  const logs = readSrc('../src/composables/useLogs.js')
+  assert.ok(logs.includes('async function reloadConfig'))
+  const navigation = readSrc('../src/composables/useNavigation.js')
+  assert.ok(navigation.includes('reconcileConfigSelection'))
 })

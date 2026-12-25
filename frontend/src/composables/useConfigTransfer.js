@@ -7,6 +7,8 @@
  */
 
 import { requestJson } from '../utils/apiClient'
+import { CONFIG_BACKEND_TIMEOUT_MS } from '../constants/timing.js'
+import { describeConfigBackendError } from '../utils/configError'
 import {
   buildBundle, bundleFileName, SECTION_DEFS, BACKEND_SECTIONS,
 } from '../utils/configBundle'
@@ -14,11 +16,10 @@ import { saveChunksAsFile } from '../utils/logDownload'
 import { WORDWRAP_FLAG_KEY } from '../constants/storageKeys.js'
 import { APP_VERSION } from '../constants/version'
 import { useSettings } from './useSettings.js'
+import { useLogs } from './useLogs.js'
 import { useNavigation } from './useNavigation.js'
 import { useLogSearchTools } from './useLogSearchTools.js'
 import { useLogViewFilters } from './useLogViewFilters.js'
-
-const BACKEND_TIMEOUT_MS = 15_000
 
 let instance = null
 
@@ -97,16 +98,13 @@ function writeLocalSection(def, value) {
 
 async function fetchBackendSections() {
   const data = await requestJson('/api/config/export', {
-    timeoutMs: BACKEND_TIMEOUT_MS,
+    timeoutMs: CONFIG_BACKEND_TIMEOUT_MS,
     cache: 'no-store',
   })
   return { logs: data?.logs ?? null, access: data?.access ?? null }
 }
 
-function backendReason(e) {
-  if (e?.status === 403) return '当前 IP 不在统计白名单，服务配置不可读写'
-  return `后端配置接口不可用：${e?.message || String(e)}`
-}
+const backendReason = describeConfigBackendError
 
 /** 设置页展示白名单是否可用 */
 async function probeBackend() {
@@ -182,7 +180,7 @@ async function importConfig(bundle, selected = []) {
       const res = await requestJson('/api/config/import', {
         method: 'POST',
         body,
-        timeoutMs: BACKEND_TIMEOUT_MS,
+        timeoutMs: CONFIG_BACKEND_TIMEOUT_MS,
       })
       applied.push(...(res?.written || []))
       backups = res?.backups || []
@@ -191,8 +189,9 @@ async function importConfig(bundle, selected = []) {
     }
   }
 
-  // 本地段已落盘：持有内存副本的 composable 立即重载，导入即生效（无需刷新页面）
+  // 本地段 / 服务配置已落盘：持有内存副本的 composable 立即重载，导入即生效
   try {
+    if (body.logs) await useLogs().reloadConfig?.()
     useNavigation().reload?.()
     useLogSearchTools().reload?.()
     useLogViewFilters().reload?.()

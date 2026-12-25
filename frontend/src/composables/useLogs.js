@@ -141,7 +141,10 @@ async function loadConfig() {
   if (configTask) return configTask
   configTask = (async () => {
     try {
-      state.config = await requestJson('/config/logs.json', { timeoutMs: CONFIG_TIMEOUT_MS })
+      state.config = await requestJson('/config/logs.json', {
+        timeoutMs: CONFIG_TIMEOUT_MS,
+        cache: 'no-store',
+      })
       return state.config
     } catch (e) {
       state.error = '加载配置失败: ' + e.message
@@ -153,6 +156,15 @@ async function loadConfig() {
     }
   })()
   return configTask
+}
+
+/** 服务端配置写入后强制重取，清空内存级别缓存；持久化索引保留（按 host|app 键隔离） */
+async function reloadConfig() {
+  state.config = null
+  state.error = null
+  configTask = null
+  state.levelsCache = {}
+  return loadConfig()
 }
 
 function getServices(env) {
@@ -692,6 +704,7 @@ const instance = Object.assign(state, {
   envs,
   envKeys,
   loadConfig,
+  reloadConfig,
   getServices,
   getMro,
   getLogFileRule,
