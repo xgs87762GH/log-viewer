@@ -6,10 +6,10 @@
 
 | 项 | 值 |
 | --- | --- |
-| 当前版本 | `1.7.2` |
+| 当前版本 | `1.7.3` |
 | 版本源 | `VERSION`（唯一源）；前端包与锁文件、`frontend/src/constants/version.js`、`frontend/index.html` 需同步；后端统一由 `updater.read_version` 读取（兼容 BOM，无硬编码兜底） |
-| 历史发布说明 | [`RELEASE_NOTES_v1.0.1.md`](../RELEASE_NOTES_v1.0.1.md) · [`RELEASE_NOTES_v1.4.0.md`](../RELEASE_NOTES_v1.4.0.md) · [`RELEASE_NOTES_v1.5.0.md`](../RELEASE_NOTES_v1.5.0.md) · [`RELEASE_NOTES_v1.6.0.md`](../RELEASE_NOTES_v1.6.0.md) · [`RELEASE_NOTES_v1.7.0.md`](../RELEASE_NOTES_v1.7.0.md) · [`RELEASE_NOTES_v1.7.1.md`](../RELEASE_NOTES_v1.7.1.md) · [`RELEASE_NOTES_v1.7.2.md`](../RELEASE_NOTES_v1.7.2.md) |
-| 本版变更 | 见下文「v1.7.2」；提交顺序以 `git log` 为准 |
+| 历史发布说明 | [`RELEASE_NOTES_v1.0.1.md`](../RELEASE_NOTES_v1.0.1.md) · [`RELEASE_NOTES_v1.4.0.md`](../RELEASE_NOTES_v1.4.0.md) · [`RELEASE_NOTES_v1.5.0.md`](../RELEASE_NOTES_v1.5.0.md) · [`RELEASE_NOTES_v1.6.0.md`](../RELEASE_NOTES_v1.6.0.md) · [`RELEASE_NOTES_v1.7.0.md`](../RELEASE_NOTES_v1.7.0.md) · [`RELEASE_NOTES_v1.7.1.md`](../RELEASE_NOTES_v1.7.1.md) · [`RELEASE_NOTES_v1.7.2.md`](../RELEASE_NOTES_v1.7.2.md) · [`RELEASE_NOTES_v1.7.3.md`](../RELEASE_NOTES_v1.7.3.md) |
+| 本版变更 | 见下文「v1.7.3」；提交顺序以 `git log` 为准 |
 | 发布分支 | `main`（推送至 `origin/main`） |
 
 ## 已发布基线（v1.0.1）
@@ -36,6 +36,7 @@
 | 审查与打磨 | v1.7.0 | MRO 直链在日志窗口内查看、服务弹窗、统一顶层 `baseUrl`、每日更新检查、配置归档与缓存 / 锁 / 版本读取健壮性修复、公共工具去重 |
 | 多端口隔离 | v1.7.1 | 默认 8090 + `--port` 指定端口、按端口 PID 与日志隔离、Launcher Hub 适配器透传端口 |
 | 更新链路兼容 | v1.7.2 | GitHub 代理备选（API / 校验清单 / 更新包）、更新说明 Markdown 安全渲染 |
+| 更新体验与自愈 | v1.7.3 | 消除 cmd 弹窗、下载进度 `el-progress`、Element Plus 确认/提示、进程脱离 Job 与启动自恢复 |
 
 ## v1.0.2
 
@@ -273,6 +274,20 @@ GitHub 代理备选与 Markdown 更新说明：
 
 - Python 单测 **45/45**、前端单测 **185/185**、`npm run build`、`py_compile`、`git diff --check` 与文档相对链接校验通过。
 - **版本**：统一升至 `1.7.2`（`VERSION` 为唯一版本源，前端包与锁文件、`version.js`、`index.html` 同步）。
+
+## v1.7.3
+
+更新体验修复与自愈能力：
+
+- Windows 下所有辅助进程（`tasklist` / `taskkill` / `netstat` / PowerShell / npm）加 `CREATE_NO_WINDOW`，更新过程不再反复弹 cmd 窗口。
+- 后端下载进度写入 `.runtime/update-state.json`，前端 `SettingsUpdate.vue` 用 `el-progress` 展示进度与已下载/总大小；提示与二次确认改用 `el-alert` / `el-dialog`，复用 Element Plus 并保持语义 token 风格。
+- `updater._spawn_self` 优先 `CREATE_BREAKAWAY_FROM_JOB`；`manage.start_server` 启动前调用 `updater.recover_interrupted`，更新进程意外中断且已替换文件时自动恢复备份。
+- 同步文档；新增下载进度与中断自恢复单测。
+
+**验证**
+
+- Python 单测 **47/47**、前端单测 **185/185**、`npm run build`、`py_compile`、`git diff --check` 与文档相对链接校验通过。
+- **版本**：统一升至 `1.7.3`（`VERSION` 为唯一版本源，前端包与锁文件、`version.js`、`index.html` 同步）。
 
 ## 已知限制
 

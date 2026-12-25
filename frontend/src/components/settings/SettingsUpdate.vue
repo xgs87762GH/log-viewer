@@ -12,7 +12,7 @@
       <span v-if="update.checkedAt" class="upd-sub">上次检查 {{ fmtTime(update.checkedAt) }}</span>
     </div>
 
-    <p v-if="update.reason" class="upd-reason">{{ update.reason }}</p>
+    <el-alert v-if="update.reason" class="upd-reason-alert" :title="update.reason" type="warning" :closable="false" show-icon />
 
     <section v-if="update.notes" class="upd-notes-wrap">
       <header class="upd-head">
@@ -48,20 +48,31 @@
       当前版本可以提示更新，但发布包暂不可用；可前往发布页手动下载，或使用离线包。
     </p>
 
-    <div v-if="confirmMode" class="upd-confirm">
-      <p v-if="confirmMode === 'apply'">
+    <el-dialog
+      :model-value="Boolean(confirmMode)"
+      width="min(520px, 92vw)"
+      :title="confirmMode === 'apply' ? '确认更新' : '确认回滚'"
+      class="upd-confirm-dialog"
+      @update:model-value="(v) => { if (!v) confirmMode = '' }"
+    >
+      <p v-if="confirmMode === 'apply'" class="upd-confirm-text">
         确认更新到 <strong>v{{ update.latest }}</strong>？更新期间服务会短暂停止并自动重启；
         本地配置（config/*.json）、.env、data/ 与 backup/ 不会被覆盖，新版本启动失败会自动回滚。
       </p>
-      <p v-else>
+      <p v-else class="upd-confirm-text">
         确认回滚到 <strong>v{{ rollbackTarget }}</strong>？服务会短暂重启，本地配置与数据保留。
       </p>
-      <div class="upd-actions">
+      <template #footer>
         <el-button type="primary" :disabled="phaseActive" @click="confirmAction">
           {{ confirmMode === 'apply' ? '确认更新' : '确认回滚' }}
         </el-button>
         <el-button :disabled="phaseActive" @click="confirmMode = ''">取消</el-button>
-      </div>
+      </template>
+    </el-dialog>
+
+    <div v-if="status.phase === 'downloading'" class="upd-dl">
+      <el-progress :percentage="downloadPercent" :stroke-width="8" />
+      <span v-if="downloadText" class="upd-sub">{{ downloadText }}</span>
     </div>
 
     <section v-if="showProgress" class="upd-progress ui-surface">
@@ -127,6 +138,16 @@ const rollbackTarget = computed(() =>
   status.value.rollbackTo || status.value.fromVersion || '上一版本')
 const showProgress = computed(() =>
   Boolean(status.value.phase && status.value.phase !== 'idle') || Boolean(status.value.log))
+const downloadPercent = computed(() => {
+  const p = Number(status.value.percent)
+  return Number.isFinite(p) ? Math.max(0, Math.min(100, Math.round(p))) : 0
+})
+const downloadText = computed(() => {
+  const done = Number(status.value.downloadedBytes) || 0
+  const total = Number(status.value.totalBytes) || 0
+  const mb = (n) => `${(n / (1024 * 1024)).toFixed(1)} MB`
+  return total > 0 ? `${mb(done)} / ${mb(total)}` : (done > 0 ? mb(done) : '')
+})
 const reloadNeeded = computed(() =>
   Boolean(serverVersion.value) && serverVersion.value !== APP_VERSION)
 
@@ -288,7 +309,8 @@ onBeforeUnmount(() => {
   background: var(--s2); color: var(--t2); font-size: var(--fs-sm);
 }
 .upd-sub { color: var(--t3); font-size: var(--fs-xs) }
-.upd-reason { margin: 0; color: var(--warn); font-size: var(--fs-sm); line-height: 1.6 }
+.upd-reason-alert { border-radius: var(--r-sm) }
+.upd-dl { display: flex; flex-direction: column; gap: var(--sp-1) }
 .upd-tip { margin: 0; color: var(--t3); font-size: var(--fs-xs); line-height: 1.6 }
 .upd-notes-wrap {
   padding: var(--sp-4); border: 1px solid var(--bd); border-radius: var(--r);
@@ -304,12 +326,7 @@ onBeforeUnmount(() => {
 .upd-actions { display: flex; align-items: center; flex-wrap: wrap; gap: var(--sp-3) }
 .upd-link { color: var(--ac); font-size: var(--fs-sm); text-decoration: none }
 .upd-link:hover { text-decoration: underline }
-.upd-confirm {
-  display: flex; flex-direction: column; gap: var(--sp-3);
-  padding: var(--sp-4); border: 1px solid color-mix(in srgb, var(--warn) 40%, var(--bd));
-  border-radius: var(--r); background: var(--s1);
-}
-.upd-confirm p { margin: 0; color: var(--t2); font-size: var(--fs-sm); line-height: 1.7 }
+.upd-confirm-text { margin: 0; color: var(--t2); font-size: var(--fs-sm); line-height: 1.7 }
 .upd-progress {
   display: flex; flex-direction: column; gap: var(--sp-2);
   padding: var(--sp-4); border-radius: var(--r);

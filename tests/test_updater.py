@@ -666,6 +666,41 @@ class DownloadAndCheckTest(unittest.TestCase):
             self.assertIn("可自助更新: 是", out)
 
 
+    def test_download_package_reports_progress(self):
+        data = b"hello-progress" * 100
+        digest = hashlib.sha256(data).hexdigest()
+        self.http.bytes("/pkg.zip", data)
+        with tempfile.TemporaryDirectory() as td:
+            progress = []
+            actual = updater.download_package(
+                self.http.url("/pkg.zip"), Path(td) / "pkg.zip", digest,
+                on_progress=lambda done, total: progress.append((done, total)),
+            )
+            self.assertEqual(actual, digest)
+            self.assertTrue(progress)
+            self.assertEqual(progress[-1], (len(data), len(data)))
+
+    def test_recover_interrupted_update(self):
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            make_old_root(root)
+            backup = updater.create_backup(root, "1.4.0", "1.5.0", ["server.py", "VERSION"], [])
+            (root / "server.py").write_text("# new server\n", encoding="utf-8")
+            (root / "VERSION").write_text("1.5.0\n", encoding="utf-8")
+            updater._write_state(root, {
+                "phase": "replacing", "updaterPid": 99999999,
+                "backupMeta": backup["metaName"], "canRollback": False,
+            })
+            msg = updater.recover_interrupted(root, 8090)
+            self.assertIn("恢复旧版本备份", msg)
+            self.assertEqual((root / "VERSION").read_text().strip(), "1.4.0")
+            self.assertEqual(updater.get_status(root)["phase"], "failed")
+
+            # updater 仍存活时不得误判中断
+            updater._write_state(root, {"phase": "replacing", "updaterPid": os.getpid()})
+            self.assertEqual(updater.recover_interrupted(root, 8090), "")
+
+
 class GithubProxyFallbackTest(unittest.TestCase):
     def test_candidate_urls_only_for_github(self):
         direct = "https://api.github.com/repos/demo/repo/releases"

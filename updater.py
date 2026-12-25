@@ -756,8 +756,11 @@ def collect_install_files(staged_dir: Path) -> list[str]:
 # ── 下载 ────────────────────────────────────────────────
 
 def download_package(url: str, dest: Path, expected_sha256: str | None = None,
-                     root: Path | None = None) -> str:
-    """流式下载更新包到 dest，边下边算 sha256；直连失败时尝试 GitHub 代理备选。"""
+                     root: Path | None = None, on_progress=None) -> str:
+    """流式下载更新包到 dest，边下边算 sha256；直连失败时尝试 GitHub 代理备选。
+
+    on_progress(done_bytes, total_bytes) 用于向更新状态写入下载进度（total 为 0 表示未知）。
+    """
     dest = Path(dest)
     dest.parent.mkdir(parents=True, exist_ok=True)
     if not _is_http_url(url):
@@ -768,6 +771,7 @@ def download_package(url: str, dest: Path, expected_sha256: str | None = None,
         tmp = dest.with_name(dest.name + ".part")
         h = hashlib.sha256()
         size = 0
+        last_report = 0.0
         try:
             with _open_url(candidate, DOWNLOAD_TIMEOUT_SEC) as resp, open(tmp, "wb") as out:
                 cl = resp.headers.get("Content-Length")
@@ -781,6 +785,10 @@ def download_package(url: str, dest: Path, expected_sha256: str | None = None,
                         raise UpdateError("更新包体积超过上限")
                     h.update(chunk)
                     out.write(chunk)
+                    now = time.time()
+                    if on_progress and (now - last_report >= 0.5 or (total and size >= total)):
+                        last_report = now
+                        on_progress(size, total)
                 if root is not None and total:
                     _log_line(root, "更新包下载完成：{:.1f} MB".format(size / (1024 * 1024)))
             digest = h.hexdigest()
@@ -905,6 +913,13 @@ def _wait_port_free(port: int, timeout: float = 15.0) -> bool:
     return not port_in_use(port)
 
 
+def _win_flags(extra: int = 0) -> int:
+    """Windows 辅助进程统一不带控制台窗口，避免更新过程反复闪 cmd 弹窗。"""
+    if os.name != "nt":
+        return 0
+    return getattr(subprocess, "CREATE_NO_WINDOW", 0) | extra
+
+
 def _terminate_pid(pid: int, timeout: float = 10.0) -> bool:
     """只结束单个进程（不结束子进程树）。
 
@@ -922,6 +937,7 @@ def _terminate_pid(pid: int, timeout: float = 10.0) -> bool:
             r = subprocess.run(
                 ["taskkill", "/PID", str(pid), "/F"],
                 capture_output=True, timeout=timeout, check=False,
+                creationflags=_win_flags(),
             )
             return r.returncode == 0
         os.kill(pid, signal.SIGTERM)
@@ -1066,6 +1082,41 @@ def _phase(root: Path, state: dict, phase: str, message: str, **extra) -> dict:
 
 # ── 应用更新 ────────────────────────────────────────────
 
+def recover_interrupted(root: Path = HERE, port: int = 8090) -> str:
+    """服务启动时自愈：上一次更新进程意外退出（如进程树被回收）后恢复可用状态。
+
+    - 仅处理阶段仍是 ACTIVE_PHASES、且 updaterPid 已不存在的残留状态；
+    - 若已开始替换文件（replacing / starting / health_checking），用最近备份恢复旧版本；
+    - 把状态标记为 failed，随后由 manage.start_server 正常拉起服务，避免「更新后项目直接挂了」。
+    """
+    root = Path(root)
+    state = _read_state(root)
+    if not state or state.get("phase") not in ACTIVE_PHASES:
+        return ""
+    if _pid_alive(state.get("updaterPid")):
+        return ""
+    phase = state.get("phase")
+    meta = str(state.get("backupMeta") or "")
+    restored = False
+    if phase in ("replacing", "starting", "health_checking") and meta:
+        meta_path = root / "backup" / Path(meta).name
+        if meta_path.is_file():
+            try:
+                restore_backup(root, meta_path)
+                restored = True
+            except Exception as e:
+                _log_line(root, "启动自恢复备份失败：{}".format(e))
+    message = "更新进程意外中断，已{}".format(
+        "恢复旧版本备份并重新启动" if restored else "清理中断状态")
+    failed = _phase(
+        root, state, "failed", message,
+        error="更新进程退出（PID={}），中断阶段={}".format(state.get("updaterPid") or "?", phase),
+        canRollback=bool(meta),
+    )
+    _log_line(root, "启动自恢复：{}".format(failed["message"]))
+    return failed["message"]
+
+
 def _spawn_self(root: Path, args: list[str]) -> int:
     """分离启动 updater 子进程（Windows 无控制台窗口、POSIX 新会话）。"""
     cmd = [sys.executable, str(Path(root) / "updater.py")] + args
@@ -1078,21 +1129,32 @@ def _spawn_self(root: Path, args: list[str]) -> int:
         "stdin": subprocess.DEVNULL,
     }
     if os.name == "nt":
-        kwargs["creationflags"] = (
+        kwargs["close_fds"] = True
+        base = (
             getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0)
             | getattr(subprocess, "DETACHED_PROCESS", 0)
         )
-        # 避免继承父进程管道句柄，导致 capture_output / 管道调用方等待不退出
-        kwargs["close_fds"] = True
+        breakaway = getattr(subprocess, "CREATE_BREAKAWAY_FROM_JOB", 0)
+        # 先尝试脱离父进程所在的 Job Object（Launcher Hub / CI 守护 shell 常见），
+        # 若 Job 策略禁止 breakaway 则退回普通分离启动，避免更新进程随服务一起被回收。
+        flags = [(base | breakaway) if breakaway else base, base]
     else:
         kwargs["start_new_session"] = True
         kwargs["close_fds"] = True
+        flags = []
     with open(log_path, "a", encoding="utf-8", errors="replace") as log_f:
         log_f.write("\n===== {} UPDATE CHILD START =====\n".format(
             time.strftime("%Y-%m-%d %H:%M:%S")))
         log_f.flush()
-        proc = subprocess.Popen(cmd, stdout=log_f, **kwargs)
-    return proc.pid
+        last_err = None
+        for flag in (flags or [0]):
+            kwargs["creationflags"] = flag if os.name == "nt" else 0
+            try:
+                proc = subprocess.Popen(cmd, stdout=log_f, **kwargs)
+                return proc.pid
+            except OSError as e:
+                last_err = e
+        raise last_err
 
 
 def _resolve_server_pid(port: int, explicit: int | None = None) -> int:
@@ -1326,8 +1388,24 @@ def run_apply(
             if not _SHA256.match(str(sha256)):
                 raise UpdateError("更新校验值格式不合法")
             staging.mkdir(parents=True, exist_ok=True)
-            state = _phase(root, state, "downloading", "开始下载更新包…")
-            digest = download_package(url, zip_path, expected_sha256=sha256, root=root)
+            state = _phase(root, state, "downloading", "开始下载更新包…",
+                           downloadedBytes=0, totalBytes=0, percent=0)
+            last_pct = [-1]
+
+            def _on_download_progress(done: int, total: int):
+                pct = min(100, int(done * 100 / total)) if total else 0
+                if total and pct == last_pct[0] and done < total:
+                    return
+                last_pct[0] = pct
+                size_txt = "{:.1f} MB".format(done / (1024 * 1024))
+                total_txt = " / {:.1f} MB（{}%）".format(total / (1024 * 1024), pct) if total else ""
+                nonlocal state
+                state = _phase(root, state, "downloading",
+                               "正在下载更新包… " + size_txt + total_txt,
+                               downloadedBytes=done, totalBytes=total, percent=pct)
+
+            digest = download_package(url, zip_path, expected_sha256=sha256, root=root,
+                                      on_progress=_on_download_progress)
             state = _phase(root, state, "verifying", "下载完成，sha256 校验通过（{}…）".format(digest[:12]))
 
         state = _phase(root, state, "extracting", "正在解压更新包…")

@@ -27,6 +27,15 @@ _NETSTAT_PID = re.compile(r"LISTENING\s+(\d+)\s*$", re.I)
 # 进程结束后命令行不可再查，单次命令内缓存以减少 PowerShell 调用
 _cmd_cache: dict[int, str] = {}
 
+# Windows 下所有辅助进程（tasklist / taskkill / netstat / powershell）一律不弹 cmd 窗口
+NO_WINDOW = getattr(subprocess, "CREATE_NO_WINDOW", 0) if IS_WIN else 0
+
+
+def _run(cmd, **kwargs):
+    if IS_WIN:
+        kwargs["creationflags"] = kwargs.get("creationflags", 0) | NO_WINDOW
+    return subprocess.run(cmd, **kwargs)
+
 
 def clear_command_cache(pid: int | None = None) -> None:
     """进程结束后清理缓存；不传 pid 时清空全部。"""
@@ -41,7 +50,7 @@ def pid_alive(pid: int | None) -> bool:
         return False
     try:
         if IS_WIN:
-            out = subprocess.run(
+            out = _run(
                 ["tasklist", "/FI", f"PID eq {pid}", "/FO", "CSV", "/NH"],
                 capture_output=True, text=True, encoding="utf-8", errors="ignore",
             )
@@ -62,7 +71,7 @@ def kill_pid(pid: int) -> bool:
         return False
     try:
         if IS_WIN:
-            result = subprocess.run(
+            result = _run(
                 ["taskkill", "/PID", str(pid), "/T", "/F"],
                 capture_output=True, check=False,
             )
@@ -82,7 +91,7 @@ def port_owner_pids(port: int) -> list[int]:
     found: list[int] = []
     if IS_WIN:
         try:
-            out = subprocess.run(
+            out = _run(
                 ["netstat", "-ano"],
                 capture_output=True, text=True, encoding="utf-8", errors="ignore",
             )
@@ -99,7 +108,7 @@ def port_owner_pids(port: int) -> list[int]:
             pass
     else:
         try:
-            out = subprocess.run(["lsof", "-ti", f":{port}"], capture_output=True, text=True)
+            out = _run(["lsof", "-ti", f":{port}"], capture_output=True, text=True)
             for pid_str in out.stdout.split():
                 try:
                     pid = int(pid_str)
@@ -119,14 +128,14 @@ def command_line(pid: int) -> str:
     cmd = ""
     try:
         if IS_WIN:
-            out = subprocess.run(
+            out = _run(
                 ["powershell", "-NoProfile", "-Command",
                  f"(Get-CimInstance Win32_Process -Filter 'ProcessId={pid}').CommandLine"],
                 capture_output=True, text=True, encoding="utf-8", errors="ignore",
             )
             cmd = (out.stdout or "").strip()
         else:
-            out = subprocess.run(
+            out = _run(
                 ["ps", "-o", "args=", "-p", str(pid)],
                 capture_output=True, text=True,
             )

@@ -81,6 +81,16 @@ def ensure_runtime():
     RUNTIME.mkdir(exist_ok=True)
 
 
+NO_WINDOW = getattr(subprocess, "CREATE_NO_WINDOW", 0) if IS_WIN else 0
+
+
+def _run_quiet(cmd: list[str], **kwargs):
+    """Windows 辅助命令不弹 cmd 窗口（npm / powershell 等）。"""
+    if IS_WIN:
+        kwargs["creationflags"] = kwargs.get("creationflags", 0) | NO_WINDOW
+    return subprocess.run(cmd, **kwargs)
+
+
 def load_pids() -> dict:
     if not PID_FILE.exists():
         return {}
@@ -320,7 +330,7 @@ def find_npm() -> str | None:
     candidates = ["npm.cmd", "npm"] if IS_WIN else ["npm"]
     for name in candidates:
         try:
-            r = subprocess.run(
+            r = _run_quiet(
                 [name, "--version"],
                 capture_output=True, check=False,
             )
@@ -443,13 +453,13 @@ def build_frontend(force: bool = False) -> bool:
     frontend_dir = HERE / "frontend"
     if not (frontend_dir / "node_modules").exists():
         print("  [*] npm install ...")
-        r = subprocess.run([npm, "install"], cwd=str(frontend_dir))
+        r = _run_quiet([npm, "install"], cwd=str(frontend_dir))
         if r.returncode != 0:
             print("  [!] npm install 失败")
             return False
 
     print("  [*] npm run build ...")
-    r = subprocess.run([npm, "run", "build"], cwd=str(frontend_dir))
+    r = _run_quiet([npm, "run", "build"], cwd=str(frontend_dir))
     if r.returncode != 0 or not has_dist():
         print("  [!] 前端构建失败")
         return False
@@ -458,6 +468,12 @@ def build_frontend(force: bool = False) -> bool:
 
 
 def start_server(ensure_ui: bool = True, force_build: bool = False, skip_preflight: bool = False) -> bool:
+    # 上一次自更新若意外中断（updater 进程随进程树被回收），启动前先自愈恢复旧版本
+    try:
+        import updater
+        updater.recover_interrupted(HERE, APP_PORT)
+    except Exception:
+        pass
     if not skip_preflight and not preflight():
         return False
 
@@ -542,7 +558,7 @@ def start_dev_ui() -> bool:
     frontend_dir = HERE / "frontend"
     if not (frontend_dir / "node_modules").exists():
         print("  [*] npm install ...")
-        r = subprocess.run([npm, "install"], cwd=str(frontend_dir))
+        r = _run_quiet([npm, "install"], cwd=str(frontend_dir))
         if r.returncode != 0:
             return False
 
@@ -954,7 +970,7 @@ $Shortcut.WindowStyle = 1
 $Shortcut.Description = "Log Viewer"
 $Shortcut.Save()
 '''
-    r = subprocess.run(
+    r = _run_quiet(
         ["powershell", "-NoProfile", "-Command", ps],
         capture_output=True, text=True, encoding="utf-8", errors="replace",
     )
