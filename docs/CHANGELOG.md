@@ -8,7 +8,7 @@
 | --- | --- |
 | 当前版本 | `1.4.0` |
 | 版本源 | `VERSION`（主源）、前端包与锁文件、`frontend/src/constants/version.js`、`frontend/index.html`、`server.py` / `manage.py` 兜底值 |
-| 历史发布说明 | [`RELEASE_NOTES_v1.0.1.md`](../RELEASE_NOTES_v1.0.1.md) |
+| 历史发布说明 | [`RELEASE_NOTES_v1.0.1.md`](../RELEASE_NOTES_v1.0.1.md) · [`RELEASE_NOTES_v1.4.0.md`](../RELEASE_NOTES_v1.4.0.md) |
 | 本版变更 | 见下文「v1.4.0」；提交顺序以 `git log` 为准 |
 | 发布分支 | `main`（推送至 `origin/main`） |
 
