@@ -451,7 +451,19 @@ def build_frontend(force: bool = False) -> bool:
         return False
 
     frontend_dir = HERE / "frontend"
-    if not (frontend_dir / "node_modules").exists():
+    node_modules = frontend_dir / "node_modules"
+    lock = frontend_dir / "package-lock.json"
+    npm_lock = node_modules / ".package-lock.json"
+    if node_modules.exists() and lock.is_file() \
+            and (not npm_lock.is_file() or lock.stat().st_mtime > npm_lock.stat().st_mtime):
+        # 自更新会替换 package.json / package-lock.json，但刻意保留 node_modules；
+        # 若之后手动重建前端且依赖清单已变，用 npm ci 按锁文件重装，避免旧依赖残留。
+        print("  [*] 依赖清单已更新，npm ci 同步 node_modules ...")
+        r = _run_quiet([npm, "ci"], cwd=str(frontend_dir))
+        if r.returncode != 0:
+            print("  [!] npm ci 失败")
+            return False
+    elif not node_modules.exists():
         print("  [*] npm install ...")
         r = _run_quiet([npm, "install"], cwd=str(frontend_dir))
         if r.returncode != 0:

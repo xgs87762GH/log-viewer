@@ -6,10 +6,10 @@
 
 | 项 | 值 |
 | --- | --- |
-| 当前版本 | `1.7.4` |
+| 当前版本 | `1.7.5` |
 | 版本源 | `VERSION`（唯一源）；前端包与锁文件、`frontend/src/constants/version.js`、`frontend/index.html` 需同步；后端统一由 `updater.read_version` 读取（兼容 BOM，无硬编码兜底） |
-| 历史发布说明 | [`RELEASE_NOTES_v1.0.1.md`](../RELEASE_NOTES_v1.0.1.md) · [`RELEASE_NOTES_v1.4.0.md`](../RELEASE_NOTES_v1.4.0.md) · [`RELEASE_NOTES_v1.5.0.md`](../RELEASE_NOTES_v1.5.0.md) · [`RELEASE_NOTES_v1.6.0.md`](../RELEASE_NOTES_v1.6.0.md) · [`RELEASE_NOTES_v1.7.0.md`](../RELEASE_NOTES_v1.7.0.md) · [`RELEASE_NOTES_v1.7.1.md`](../RELEASE_NOTES_v1.7.1.md) · [`RELEASE_NOTES_v1.7.2.md`](../RELEASE_NOTES_v1.7.2.md) · [`RELEASE_NOTES_v1.7.3.md`](../RELEASE_NOTES_v1.7.3.md) · [`RELEASE_NOTES_v1.7.4.md`](../RELEASE_NOTES_v1.7.4.md) |
-| 本版变更 | 见下文「v1.7.4」；提交顺序以 `git log` 为准 |
+| 历史发布说明 | [`RELEASE_NOTES_v1.0.1.md`](../RELEASE_NOTES_v1.0.1.md) · [`RELEASE_NOTES_v1.4.0.md`](../RELEASE_NOTES_v1.4.0.md) · [`RELEASE_NOTES_v1.5.0.md`](../RELEASE_NOTES_v1.5.0.md) · [`RELEASE_NOTES_v1.6.0.md`](../RELEASE_NOTES_v1.6.0.md) · [`RELEASE_NOTES_v1.7.0.md`](../RELEASE_NOTES_v1.7.0.md) · [`RELEASE_NOTES_v1.7.1.md`](../RELEASE_NOTES_v1.7.1.md) · [`RELEASE_NOTES_v1.7.2.md`](../RELEASE_NOTES_v1.7.2.md) · [`RELEASE_NOTES_v1.7.3.md`](../RELEASE_NOTES_v1.7.3.md) · [`RELEASE_NOTES_v1.7.4.md`](../RELEASE_NOTES_v1.7.4.md) · [`RELEASE_NOTES_v1.7.5.md`](../RELEASE_NOTES_v1.7.5.md) |
+| 本版变更 | 见下文「v1.7.5」；提交顺序以 `git log` 为准 |
 | 发布分支 | `main`（推送至 `origin/main`） |
 
 ## 已发布基线（v1.0.1）
@@ -37,6 +37,7 @@
 | 多端口隔离 | v1.7.1 | 默认 8090 + `--port` 指定端口、按端口 PID 与日志隔离、Launcher Hub 适配器透传端口 |
 | 更新链路兼容 | v1.7.2 | GitHub 代理备选（API / 校验清单 / 更新包）、更新说明 Markdown 安全渲染 |
 | 更新体验与自愈 | v1.7.3 | 消除 cmd 弹窗、下载进度 `el-progress`、Element Plus 确认/提示、进程脱离 Job 与启动自恢复 |
+| 更新状态与依赖保护 | v1.7.4 / v1.7.5 | 常驻「正在更新」进度弹窗；`package-lock.json` 变化时自动 `npm ci` 同步 `node_modules` |
 
 ## v1.0.2
 
@@ -300,6 +301,14 @@ GitHub 代理备选与 Markdown 更新说明：
 
 - 前端单测 **185/185**、Python 单测 **47/47**、`npm run build`、`py_compile`、`git diff --check` 与文档相对链接校验通过。
 - **版本**：统一升至 `1.7.4`（`VERSION` 为唯一版本源，前端包与锁文件、`version.js`、`index.html` 同步）。
+
+## v1.7.5
+
+依赖升级后的构建保护：
+
+- 自更新保留 `frontend/node_modules/`，但替换 `frontend/dist` 与 `frontend/package.json` / `frontend/package-lock.json`；`manage.py build_frontend` 检测到 `package-lock.json` 比 `node_modules/.package-lock.json` 新时自动执行 `npm ci`，避免手动重建前端时残留旧依赖。
+- 同步文档；验证 Python **47/47**、前端 **185/185**、`npm run build`、`py_compile`、`git diff --check`。
+- **版本**：统一升至 `1.7.5`（`VERSION` 为唯一版本源，前端包与锁文件、`version.js`、`index.html` 同步）。
 
 ## 已知限制
 

@@ -2,7 +2,7 @@
 
 内网日志浏览工具：本地 Python 代理通过 HTTP Range 拉取 LogIndex（或兼容服务）的日志尾部，Vue 3 前端提供仪表盘、日志聚合、访问统计与设置。**日志正文默认只在浏览器内存短期缓存、不落盘；唯一例外是可选的归档文件尾部磁盘缓存（`data/logcache`，`config/cache.json` 可关闭）。**
 
-- 当前版本 `1.7.4`（[`VERSION`](VERSION)）
+- 当前版本 `1.7.5`（[`VERSION`](VERSION)）
 - 仓库：<https://github.com/xgs87762GH/log-viewer>
 
 ## 功能速览
@@ -126,7 +126,7 @@ log-viewer/
 
 ## 版本与安全
 
-- 版本号以 `VERSION` 为唯一版本源（`server.py` / `manage.py` / `updater.py` 统一读取 `updater.read_version`，兼容 BOM；不再硬编码兜底版本）；`frontend/package.json`、`frontend/src/constants/version.js`、`frontend/index.html` 等需同步，`scripts/build-release.py` 构建前会校验一致性。历史发布说明见 [`RELEASE_NOTES_v1.0.1.md`](RELEASE_NOTES_v1.0.1.md) / [`v1.4.0`](RELEASE_NOTES_v1.4.0.md) / [`v1.5.0`](RELEASE_NOTES_v1.5.0.md) / [`v1.6.0`](RELEASE_NOTES_v1.6.0.md) / [`v1.7.0`](RELEASE_NOTES_v1.7.0.md) / [`v1.7.1`](RELEASE_NOTES_v1.7.1.md) / [`v1.7.2`](RELEASE_NOTES_v1.7.2.md) / [`v1.7.3`](RELEASE_NOTES_v1.7.3.md)，本版变更见 [`RELEASE_NOTES_v1.7.4.md`](RELEASE_NOTES_v1.7.4.md) 与 [`docs/CHANGELOG.md`](docs/CHANGELOG.md)。
+- 版本号以 `VERSION` 为唯一版本源（`server.py` / `manage.py` / `updater.py` 统一读取 `updater.read_version`，兼容 BOM；不再硬编码兜底版本）；`frontend/package.json`、`frontend/src/constants/version.js`、`frontend/index.html` 等需同步，`scripts/build-release.py` 构建前会校验一致性。历史发布说明见 [`RELEASE_NOTES_v1.0.1.md`](RELEASE_NOTES_v1.0.1.md) / [`v1.4.0`](RELEASE_NOTES_v1.4.0.md) / [`v1.5.0`](RELEASE_NOTES_v1.5.0.md) / [`v1.6.0`](RELEASE_NOTES_v1.6.0.md) / [`v1.7.0`](RELEASE_NOTES_v1.7.0.md) / [`v1.7.1`](RELEASE_NOTES_v1.7.1.md) / [`v1.7.2`](RELEASE_NOTES_v1.7.2.md) / [`v1.7.3`](RELEASE_NOTES_v1.7.3.md) / [`v1.7.4`](RELEASE_NOTES_v1.7.4.md)，本版变更见 [`RELEASE_NOTES_v1.7.5.md`](RELEASE_NOTES_v1.7.5.md) 与 [`docs/CHANGELOG.md`](docs/CHANGELOG.md)。
 - 升级前端后执行 `python manage.py build`，再 `python manage.py restart`；在线更新可执行 `python manage.py update --now`，检查/离线包/回滚见 `--check` / `--from <zip>` / `--rollback`。
 - 发布打包：`python scripts/build-release.py`（自动构建前端并校验版本号同步），输出 `release/log-viewer-v<ver>.zip` 与 `release/release.json`（sha256 校验清单）；`--stage-only` 会在 `release/` 下保留暂存目录供检查；推送 `v*` tag 后由 `.github/workflows/release.yml` 上传 GitHub Release。
 - 含内网 host、账号或 IP 白名单的 `config/*.json` 与 `.env` 已 gitignore，**请勿推送到公开仓库**。
