@@ -6,10 +6,10 @@
 
 | 项 | 值 |
 | --- | --- |
-| 当前版本 | `1.7.3` |
+| 当前版本 | `1.7.4` |
 | 版本源 | `VERSION`（唯一源）；前端包与锁文件、`frontend/src/constants/version.js`、`frontend/index.html` 需同步；后端统一由 `updater.read_version` 读取（兼容 BOM，无硬编码兜底） |
-| 历史发布说明 | [`RELEASE_NOTES_v1.0.1.md`](../RELEASE_NOTES_v1.0.1.md) · [`RELEASE_NOTES_v1.4.0.md`](../RELEASE_NOTES_v1.4.0.md) · [`RELEASE_NOTES_v1.5.0.md`](../RELEASE_NOTES_v1.5.0.md) · [`RELEASE_NOTES_v1.6.0.md`](../RELEASE_NOTES_v1.6.0.md) · [`RELEASE_NOTES_v1.7.0.md`](../RELEASE_NOTES_v1.7.0.md) · [`RELEASE_NOTES_v1.7.1.md`](../RELEASE_NOTES_v1.7.1.md) · [`RELEASE_NOTES_v1.7.2.md`](../RELEASE_NOTES_v1.7.2.md) · [`RELEASE_NOTES_v1.7.3.md`](../RELEASE_NOTES_v1.7.3.md) |
-| 本版变更 | 见下文「v1.7.3」；提交顺序以 `git log` 为准 |
+| 历史发布说明 | [`RELEASE_NOTES_v1.0.1.md`](../RELEASE_NOTES_v1.0.1.md) · [`RELEASE_NOTES_v1.4.0.md`](../RELEASE_NOTES_v1.4.0.md) · [`RELEASE_NOTES_v1.5.0.md`](../RELEASE_NOTES_v1.5.0.md) · [`RELEASE_NOTES_v1.6.0.md`](../RELEASE_NOTES_v1.6.0.md) · [`RELEASE_NOTES_v1.7.0.md`](../RELEASE_NOTES_v1.7.0.md) · [`RELEASE_NOTES_v1.7.1.md`](../RELEASE_NOTES_v1.7.1.md) · [`RELEASE_NOTES_v1.7.2.md`](../RELEASE_NOTES_v1.7.2.md) · [`RELEASE_NOTES_v1.7.3.md`](../RELEASE_NOTES_v1.7.3.md) · [`RELEASE_NOTES_v1.7.4.md`](../RELEASE_NOTES_v1.7.4.md) |
+| 本版变更 | 见下文「v1.7.4」；提交顺序以 `git log` 为准 |
 | 发布分支 | `main`（推送至 `origin/main`） |
 
 ## 已发布基线（v1.0.1）
@@ -288,6 +288,18 @@ GitHub 代理备选与 Markdown 更新说明：
 
 - Python 单测 **47/47**、前端单测 **185/185**、`npm run build`、`py_compile`、`git diff --check` 与文档相对链接校验通过。
 - **版本**：统一升至 `1.7.3`（`VERSION` 为唯一版本源，前端包与锁文件、`version.js`、`index.html` 同步）。
+
+## v1.7.4
+
+更新状态反馈增强：
+
+- 点击「更新到 vX」/「回滚到 vX」先弹 `el-dialog` 二次确认；确认后立即弹出不可误关的「正在更新 / 正在回滚」常驻进度弹窗，直到 `done` / `failed` / `rolled_back` 终态。
+- 弹窗实时展示阶段进度条（提交 → 下载百分比 → 校验/解压/备份/停服/替换/启动/健康检查）、阶段文案、消息与日志尾部，顶部状态行同步显示更新状态；终态自动关闭弹窗并保留完成/失败提示与刷新入口。
+
+**验证**
+
+- 前端单测 **185/185**、Python 单测 **47/47**、`npm run build`、`py_compile`、`git diff --check` 与文档相对链接校验通过。
+- **版本**：统一升至 `1.7.4`（`VERSION` 为唯一版本源，前端包与锁文件、`version.js`、`index.html` 同步）。
 
 ## 已知限制
 

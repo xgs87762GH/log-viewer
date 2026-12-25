@@ -129,6 +129,7 @@ test('更新分区具备检查 / 确认 / 进度轮询 / 回滚 / 刷新提示',
   assert.ok(update.includes('booted'), 'keep-alive 首次挂载不重复 boot')
   assert.ok(update.includes('renderMarkdown') && update.includes('v-html="notesHtml"'), '更新说明按 Markdown 渲染')
   assert.ok(update.includes('el-progress') && update.includes('el-dialog') && update.includes('el-alert'), '更新板块复用 Element Plus 组件')
+  assert.ok(update.includes('updateRunning') && update.includes('upd-running-dialog') && update.includes('submitting'), '确认后立即常驻显示正在更新弹窗')
 
   const nav = readSrc('../src/components/nav/NavPrimary.vue')
   assert.ok(nav.includes('openUpdate') && nav.includes('openSettingsSection'), '侧栏徽标直达更新板块')

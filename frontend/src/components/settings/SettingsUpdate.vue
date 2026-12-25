@@ -63,11 +63,31 @@
         确认回滚到 <strong>v{{ rollbackTarget }}</strong>？服务会短暂重启，本地配置与数据保留。
       </p>
       <template #footer>
-        <el-button type="primary" :disabled="phaseActive" @click="confirmAction">
+        <el-button type="primary" :loading="submitting" :disabled="phaseActive" @click="confirmAction">
           {{ confirmMode === 'apply' ? '确认更新' : '确认回滚' }}
         </el-button>
-        <el-button :disabled="phaseActive" @click="confirmMode = ''">取消</el-button>
+        <el-button :disabled="submitting || phaseActive" @click="confirmMode = ''">取消</el-button>
       </template>
+    </el-dialog>
+
+    <!-- 更新进行中的常驻弹窗：从点击确认起持续显示阶段、进度与日志，直到终态 -->
+    <el-dialog
+      :model-value="updateRunning"
+      width="min(540px, 92vw)"
+      :title="actionMode === 'rollback' || status.phase === 'rolled_back' ? '正在回滚' : '正在更新'"
+      class="upd-running-dialog"
+      :close-on-click-modal="false"
+      :close-on-press-escape="false"
+      :show-close="false"
+      align-center
+    >
+      <div class="upd-running-body">
+        <el-progress :percentage="activePercent" :stroke-width="10" />
+        <p class="upd-running-phase">{{ dialogPhaseLabel }}</p>
+        <p class="upd-running-msg">{{ dialogMessage }}</p>
+        <pre v-if="status.log" class="upd-log upd-running-log">{{ status.log }}</pre>
+        <p class="upd-running-tip">服务会短暂重启，请勿关闭页面；本地配置与数据将保留。</p>
+      </div>
     </el-dialog>
 
     <div v-if="status.phase === 'downloading'" class="upd-dl">
@@ -116,6 +136,8 @@ const notesHtml = computed(() => renderMarkdown(update.notes))
 
 const status = ref({ phase: 'idle', currentVersion: APP_VERSION, log: '' })
 const confirmMode = ref('')
+const actionMode = ref('')
+const submitting = ref(false)
 const polling = ref(false)
 const pollDown = ref(false)
 
@@ -128,7 +150,21 @@ const POLL_MAX_MS = 5 * 60 * 1000
 const serverVersion = computed(() => status.value.currentVersion || '')
 const phaseLabel = computed(() => UPDATE_PHASE_LABELS[status.value.phase] || '处理中…')
 const progressMessage = computed(() => pollDown.value ? '服务正在重启，等待恢复…' : (status.value.message || ''))
-const phaseActive = computed(() => polling.value || isActiveUpdatePhase(status.value.phase))
+const phaseActive = computed(() => submitting.value || polling.value || isActiveUpdatePhase(status.value.phase))
+const updateRunning = computed(() => phaseActive.value)
+const PHASE_PERCENT = {
+  queued: 10, verifying: 55, extracting: 65, backing_up: 75,
+  stopping: 80, replacing: 85, starting: 90, health_checking: 95,
+}
+const activePercent = computed(() => {
+  if (submitting.value) return 5
+  if (status.value.phase === 'downloading') return Math.max(5, downloadPercent.value)
+  return PHASE_PERCENT[status.value.phase] ?? 20
+})
+const dialogPhaseLabel = computed(() => submitting.value ? '正在提交更新任务…' : phaseLabel.value)
+const dialogMessage = computed(() => submitting.value
+  ? '正在请求后端启动更新，请稍候…'
+  : (progressMessage.value || '更新进行中，请稍候…'))
 const canApply = computed(() =>
   update.available && update.canUpdate && !phaseActive.value
   && update.latest !== APP_VERSION && !reloadNeeded.value)
@@ -152,6 +188,7 @@ const reloadNeeded = computed(() =>
   Boolean(serverVersion.value) && serverVersion.value !== APP_VERSION)
 
 const statusText = computed(() => {
+  if (submitting.value) return '正在启动更新…'
   if (pollDown.value && polling.value) return '服务正在重启…'
   const p = status.value.phase || 'idle'
   if (p === 'done') return '更新完成，请刷新页面'
@@ -254,7 +291,10 @@ async function onCheck() {
 
 async function confirmAction() {
   const mode = confirmMode.value
+  if (!mode || submitting.value) return
   confirmMode.value = ''
+  actionMode.value = mode
+  submitting.value = true
   try {
     const res = await requestJson(mode === 'apply' ? UPDATE_APPLY_API : UPDATE_ROLLBACK_API, {
       method: 'POST',
@@ -270,6 +310,8 @@ async function confirmAction() {
   } catch (err) {
     toast.error(mode === 'apply' ? '无法开始更新' : '无法开始回滚', err?.message || String(err))
     await refreshStatus()
+  } finally {
+    submitting.value = false
   }
 }
 
@@ -327,6 +369,11 @@ onBeforeUnmount(() => {
 .upd-link { color: var(--ac); font-size: var(--fs-sm); text-decoration: none }
 .upd-link:hover { text-decoration: underline }
 .upd-confirm-text { margin: 0; color: var(--t2); font-size: var(--fs-sm); line-height: 1.7 }
+.upd-running-body { display: flex; flex-direction: column; gap: var(--sp-2) }
+.upd-running-phase { margin: var(--sp-2) 0 0; color: var(--t1); font-size: var(--fs-md); font-weight: 600 }
+.upd-running-msg { margin: 0; color: var(--t2); font-size: var(--fs-sm); line-height: 1.6 }
+.upd-running-tip { margin: 0; color: var(--t3); font-size: var(--fs-xs); line-height: 1.6 }
+.upd-running-log { max-height: 180px }
 .upd-progress {
   display: flex; flex-direction: column; gap: var(--sp-2);
   padding: var(--sp-4); border-radius: var(--r);
