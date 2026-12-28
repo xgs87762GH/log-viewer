@@ -7,7 +7,7 @@
       :title="collapsed ? '仪表盘' : undefined"
       @click="nav.setView('dashboard')"
     >
-      <el-icon :size="18"><Grid /></el-icon>
+      <el-icon :size="18"><DataBoard /></el-icon>
       <span v-show="!collapsed" class="label">仪表盘</span>
     </button>
     <button
@@ -17,7 +17,7 @@
       :title="collapsed ? '日志聚合' : undefined"
       @click="nav.setView('viewer')"
     >
-      <el-icon :size="18"><Document /></el-icon>
+      <el-icon :size="18"><Tickets /></el-icon>
       <span v-show="!collapsed" class="label">日志聚合</span>
     </button>
     <button
@@ -27,7 +27,7 @@
       :title="collapsed ? '统计' : undefined"
       @click="nav.setView('stats')"
     >
-      <el-icon :size="18"><DataAnalysis /></el-icon>
+      <el-icon :size="18"><TrendCharts /></el-icon>
       <span v-show="!collapsed" class="label">统计</span>
     </button>
     <button
@@ -47,7 +47,7 @@
 /**
  * NavViewSwitch —— 轻量 L1（不用 ElMenu collapse，避免额外布局抖动）
  */
-import { Grid, Document, DataAnalysis, Setting } from '@element-plus/icons-vue'
+import { DataBoard, Tickets, TrendCharts, Setting } from '@element-plus/icons-vue'
 import { useNavigation } from '../../composables/useNavigation'
 
 defineProps({

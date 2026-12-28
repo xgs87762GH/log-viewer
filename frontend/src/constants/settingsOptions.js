@@ -11,7 +11,7 @@
 export const SETTINGS_SECTIONS = [
   {
     id: 'appearance',
-    icon: 'Brush',
+    icon: 'MagicStick',
     component: 'SettingsAppearance',
     props: { draft: true, themes: true, update: true },
     label: '外观',
@@ -51,7 +51,7 @@ export const SETTINGS_SECTIONS = [
   },
   {
     id: 'config',
-    icon: 'Folder',
+    icon: 'Box',
     component: 'SettingsConfigTransfer',
     props: {},
     label: '配置',
@@ -61,7 +61,7 @@ export const SETTINGS_SECTIONS = [
   },
   {
     id: 'update',
-    icon: 'Refresh',
+    icon: 'Download',
     component: 'SettingsUpdate',
     props: {},
     label: '更新',
@@ -69,6 +69,11 @@ export const SETTINGS_SECTIONS = [
     desc: '检查新版本并在线安装，自动备份与失败回滚，本地配置与数据始终保留',
     hint: '更新会短暂停止服务并自动重启',
   },
+]
+
+/** 环境图标推荐集：风格统一、按环境用途区分，设置页「服务」可一键选择或继续手填 */
+export const ENV_ICON_OPTIONS = [
+  '💻', '🔬', '🧩', '🚀', '🛡️', '📦', '🌐', '☁️', '⚙️', '🗄️', '🧪', '✨',
 ]
 
 /** 覆盖 THEMES.dark.colors（即 DEFAULTS.colors）的全部键 */

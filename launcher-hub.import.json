@@ -6,7 +6,7 @@
   "description": "日志浏览与查询工具（127.0.0.1:8090）",
   "group": "开发工具",
   "order": 100,
-  "icon": "C:\\Windows\\System32\\shell32.dll,41",
+  "icon": "D:\\loongair\\project\\loongairTools\\log-viewer-v2\\assets\\log-viewer.ico",
   "workingDirectory": "D:\\loongair\\project\\loongairTools\\log-viewer-v2",
   "homeUrl": "http://127.0.0.1:8090/",
   "ports": [8090],

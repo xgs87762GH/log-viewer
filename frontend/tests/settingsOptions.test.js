@@ -5,6 +5,7 @@ import { THEMES, LOG_TOKEN_KEYS } from '../src/constants/themes.js'
 import { CONTEXT_CONFIG, CONTEXT_LIMITS } from '../src/constants/logContextConfig.js'
 import {
   SETTINGS_SECTIONS,
+  ENV_ICON_OPTIONS,
   colorLabels,
   logColorLabels,
   fontOptions,
@@ -24,6 +25,31 @@ test('分区配置 id 唯一，声明的分区组件都存在', () => {
       `${s.component}.vue 分区组件存在`,
     )
   }
+})
+
+test('分区图标名与 Element Plus 图标库一一对应', async () => {
+  const icons = await import('@element-plus/icons-vue')
+  for (const s of SETTINGS_SECTIONS) {
+    assert.ok(icons[s.icon], `${s.id} 图标 ${s.icon} 不存在`)
+  }
+  const page = readSrc('../src/components/settings/SettingsPage.vue')
+  assert.ok(page.includes('const sectionIcons ='), '设置页按名称解析分区图标')
+})
+
+test('环境推荐图标与品牌图标资源完整', () => {
+  assert.ok(ENV_ICON_OPTIONS.length >= 8)
+  assert.equal(new Set(ENV_ICON_OPTIONS).size, ENV_ICON_OPTIONS.length)
+  for (const ic of ENV_ICON_OPTIONS) assert.ok(ic.length <= 16, ic)
+  const services = readSrc('../src/components/settings/SettingsServices.vue')
+  assert.ok(services.includes('ENV_ICON_OPTIONS') && services.includes('svc-icon-pick'), '环境图标提供可视化选择器')
+  const html = readSrc('../index.html')
+  assert.ok(html.includes('favicon.svg') && html.includes('favicon.ico'), '页面声明品牌图标')
+  assert.ok(existsSync(new URL('../public/favicon.svg', import.meta.url)))
+  assert.ok(existsSync(new URL('../public/favicon.ico', import.meta.url)))
+  assert.ok(existsSync(new URL('../../assets/log-viewer.ico', import.meta.url)))
+  assert.ok(existsSync(new URL('../../assets/log-viewer.svg', import.meta.url)))
+  const hub = readSrc('../../launcher-hub.import.json')
+  assert.ok(hub.includes('assets\\\\log-viewer.ico'), 'Launcher Hub 清单使用品牌图标')
 })
 
 test('colorLabels 覆盖全部预设色板键', () => {
@@ -140,7 +166,7 @@ test('更新分区具备检查 / 确认 / 进度轮询 / 回滚 / 刷新提示',
   assert.ok(versionComp.includes('visibilitychange'), '后台标签页切回时按缓存补查')
 
   const page = readSrc('../src/components/settings/SettingsPage.vue')
-  assert.ok(page.includes('Refresh') && page.includes('selectSection'), '设置页挂载更新图标与板块切换')
+  assert.ok(page.includes('sectionIcons[s.icon]') && page.includes('selectSection'), '设置页按名称渲染分区图标并支持板块切换')
 })
 
 test('服务管理分区具备环境/服务 CRUD 与保存热重载编排', () => {

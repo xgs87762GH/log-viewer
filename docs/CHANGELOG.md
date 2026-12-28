@@ -6,10 +6,10 @@
 
 | 项 | 值 |
 | --- | --- |
-| 当前版本 | `1.7.6` |
+| 当前版本 | `1.7.7` |
 | 版本源 | `VERSION`（唯一源）；前端包与锁文件、`frontend/src/constants/version.js`、`frontend/index.html` 需同步；后端统一由 `updater.read_version` 读取（兼容 BOM，无硬编码兜底） |
-| 历史发布说明 | [`RELEASE_NOTES_v1.0.1.md`](../RELEASE_NOTES_v1.0.1.md) · [`RELEASE_NOTES_v1.4.0.md`](../RELEASE_NOTES_v1.4.0.md) · [`RELEASE_NOTES_v1.5.0.md`](../RELEASE_NOTES_v1.5.0.md) · [`RELEASE_NOTES_v1.6.0.md`](../RELEASE_NOTES_v1.6.0.md) · [`RELEASE_NOTES_v1.7.0.md`](../RELEASE_NOTES_v1.7.0.md) · [`RELEASE_NOTES_v1.7.1.md`](../RELEASE_NOTES_v1.7.1.md) · [`RELEASE_NOTES_v1.7.2.md`](../RELEASE_NOTES_v1.7.2.md) · [`RELEASE_NOTES_v1.7.3.md`](../RELEASE_NOTES_v1.7.3.md) · [`RELEASE_NOTES_v1.7.4.md`](../RELEASE_NOTES_v1.7.4.md) · [`RELEASE_NOTES_v1.7.5.md`](../RELEASE_NOTES_v1.7.5.md) · [`RELEASE_NOTES_v1.7.6.md`](../RELEASE_NOTES_v1.7.6.md) |
-| 本版变更 | 见下文「v1.7.6」；提交顺序以 `git log` 为准 |
+| 历史发布说明 | [`RELEASE_NOTES_v1.0.1.md`](../RELEASE_NOTES_v1.0.1.md) · [`RELEASE_NOTES_v1.4.0.md`](../RELEASE_NOTES_v1.4.0.md) · [`RELEASE_NOTES_v1.5.0.md`](../RELEASE_NOTES_v1.5.0.md) · [`RELEASE_NOTES_v1.6.0.md`](../RELEASE_NOTES_v1.6.0.md) · [`RELEASE_NOTES_v1.7.0.md`](../RELEASE_NOTES_v1.7.0.md) · [`RELEASE_NOTES_v1.7.1.md`](../RELEASE_NOTES_v1.7.1.md) · [`RELEASE_NOTES_v1.7.2.md`](../RELEASE_NOTES_v1.7.2.md) · [`RELEASE_NOTES_v1.7.3.md`](../RELEASE_NOTES_v1.7.3.md) · [`RELEASE_NOTES_v1.7.4.md`](../RELEASE_NOTES_v1.7.4.md) · [`RELEASE_NOTES_v1.7.5.md`](../RELEASE_NOTES_v1.7.5.md) · [`RELEASE_NOTES_v1.7.6.md`](../RELEASE_NOTES_v1.7.6.md) · [`RELEASE_NOTES_v1.7.7.md`](../RELEASE_NOTES_v1.7.7.md) |
+| 本版变更 | 见下文「v1.7.7」；提交顺序以 `git log` 为准 |
 | 发布分支 | `main`（推送至 `origin/main`） |
 
 ## 已发布基线（v1.0.1）
@@ -317,6 +317,15 @@ GitHub 代理备选与 Markdown 更新说明：
 - 版本号统一升至 `1.7.6`（`VERSION` 为唯一版本源，前端包与锁文件、`version.js`、`index.html` 同步；后端统一由 `updater.read_version` 读取）。
 - 用于验证 v1.7.5 → v1.7.6 在线自更新：Markdown 更新说明、GitHub 代理备选、下载进度、常驻「正在更新」弹窗与启动自愈链路。
 - 验证：Python **47/47**、前端 **185/185**、`npm run build`、`py_compile`、`git diff --check` 与文档相对链接校验通过。
+
+## v1.7.7
+
+统一品牌图标与界面图标优化：
+
+- 新增自定义品牌图标（`frontend/public/favicon.svg` / `favicon.ico`、`assets/log-viewer.ico` / `svg` / `png`），统一用于浏览器标签、Launcher Hub 清单与桌面快捷方式；发布包必需清单补齐图标资源。
+- L1 导航与设置分区改用更贴切的 Element Plus 图标（`DataBoard / Tickets / TrendCharts`、`MagicStick / Box / Download`），按需引入不增包体；环境图标在设置页「服务」提供 12 个推荐 emoji 一键选择，示例与本地配置更新为 `💻 / 🔬 / 🧩 / 🚀`。
+- 验证：前端 **187/187**、Python **47/47**、`npm run build`、`py_compile`、`git diff --check` 与文档相对链接校验通过。
+- **版本**：统一升至 `1.7.7`（`VERSION` 为唯一版本源，前端包与锁文件、`version.js`、`index.html` 同步）。
 
 ## 已知限制
 

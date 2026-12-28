@@ -973,6 +973,7 @@ def install_desktop_shortcut():
     desk.mkdir(parents=True, exist_ok=True)
     lnk = desk / "Log Viewer.lnk"
 
+    icon = HERE / "assets" / "log-viewer.ico"
     ps = f'''
 $WshShell = New-Object -ComObject WScript.Shell
 $Shortcut = $WshShell.CreateShortcut("{lnk}")
@@ -980,6 +981,7 @@ $Shortcut.TargetPath = "{bat}"
 $Shortcut.WorkingDirectory = "{HERE}"
 $Shortcut.WindowStyle = 1
 $Shortcut.Description = "Log Viewer"
+if (Test-Path -LiteralPath "{icon}") {{ $Shortcut.IconLocation = "{icon}" }}
 $Shortcut.Save()
 '''
     r = _run_quiet(

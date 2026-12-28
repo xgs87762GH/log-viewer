@@ -102,11 +102,24 @@
             v-model="envForm.icon"
             type="text"
             maxlength="16"
-            placeholder="如 🧪"
+            placeholder="如 💻"
             aria-label="环境图标"
             :disabled="admin.saving"
             @input="envForm.errors.icon = ''"
           />
+          <div class="svc-icon-picks" role="group" aria-label="推荐环境图标">
+            <button
+              v-for="ic in ENV_ICON_OPTIONS"
+              :key="ic"
+              type="button"
+              class="svc-icon-pick"
+              :class="{ on: envForm.icon === ic }"
+              :aria-pressed="envForm.icon === ic"
+              :title="ic"
+              :disabled="admin.saving"
+              @click="envForm.icon = envForm.icon === ic ? '' : ic; envForm.errors.icon = ''"
+            >{{ ic }}</button>
+          </div>
           <small v-if="envForm.errors.icon" class="svc-err">{{ envForm.errors.icon }}</small>
         </label>
       </div>
@@ -351,6 +364,7 @@ import { useLogsConfigAdmin } from '../../composables/useLogsConfigAdmin'
 import { useNavigation } from '../../composables/useNavigation'
 import { useToast } from '../../composables/useToast'
 import { LOG_LEVELS } from '../../constants/logLevels'
+import { ENV_ICON_OPTIONS } from '../../constants/settingsOptions'
 import { getServiceHosts } from '../../utils/serviceHosts'
 import {
   applyEnvironment,
@@ -602,6 +616,15 @@ onActivated(() => {
   padding: 6px 8px 6px 10px; color: inherit; font-family: inherit; cursor: pointer; text-align: left;
 }
 .svc-env-icon { font-size: 16px; line-height: 1 }
+.svc-icon-picks { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 6px }
+.svc-icon-pick {
+  width: 26px; height: 26px; display: inline-flex; align-items: center; justify-content: center;
+  border: 1px solid var(--bd); border-radius: var(--r-xs); background: var(--s2);
+  font-size: 14px; line-height: 1; cursor: pointer; transition: none;
+}
+.svc-icon-pick:hover { border-color: var(--ac) }
+.svc-icon-pick.on { border-color: var(--ac); background: var(--surf-active); box-shadow: 0 0 0 1px var(--ring) }
+.svc-icon-pick:disabled { opacity: .5; cursor: not-allowed }
 .svc-env-text { display: flex; flex-direction: column; gap: 1px; min-width: 0 }
 .svc-env-text strong { color: var(--t1); font-size: var(--fs-sm); font-weight: 600 }
 .svc-env-text small { color: var(--t3); font-size: var(--fs-xs) }

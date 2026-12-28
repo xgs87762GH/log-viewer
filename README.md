@@ -2,7 +2,7 @@
 
 内网日志浏览工具：本地 Python 代理通过 HTTP Range 拉取 LogIndex（或兼容服务）的日志尾部，Vue 3 前端提供仪表盘、日志聚合、访问统计与设置。**日志正文默认只在浏览器内存短期缓存、不落盘；唯一例外是可选的归档文件尾部磁盘缓存（`data/logcache`，`config/cache.json` 可关闭）。**
 
-- 当前版本 `1.7.6`（[`VERSION`](VERSION)）
+- 当前版本 `1.7.7`（[`VERSION`](VERSION)）
 - 仓库：<https://github.com/xgs87762GH/log-viewer>
 
 ## 功能速览
@@ -12,7 +12,7 @@
 | 日志阅读 | 只拉尾部 N MB（大小不设上限）/ 行数不限制、可变行高虚拟滚动、自动换行、长条目折叠、双击行查看上下文（前后行懒加载）、状态栏一键置顶 / 置底、整文件流式下载（按「中文环境标签_项目展示名_级别.log」命名，如「测试环境_订单服务_INFO.log」） |
 | 搜索工具 | 芯片式包含/排除过滤与过滤历史、过滤后行数反馈、独立高亮词条（整串匹配，可含逗号）、查找并跳转「第 n/N 处」并标记当前行 |
 | 历史归档 | 按日期筛选滚动日志文件；文件名索引本地持久化、按日软刷新、可强制全量探测 |
-| 界面 | 仪表盘 / 日志聚合 / 统计 / 设置四个视图；两级导航；设置页顶部 Tab 分板块（外观 / 字体 / 行为 / 服务 / 配置 / 更新）；站点三套主题 + 日志内容 6 套主题（跟随站点 / 控制台 / 纸张 / 森林 / 高对比 / 琥珀）与 14 色自定义、实时预览；字体与阅读行为设置 |
+| 界面 | 仪表盘 / 日志聚合 / 统计 / 设置四个视图；两级导航；设置页顶部 Tab 分板块（外观 / 字体 / 行为 / 服务 / 配置 / 更新）；站点三套主题 + 日志内容 6 套主题（跟随站点 / 控制台 / 纸张 / 森林 / 高对比 / 琥珀）与 14 色自定义、实时预览；字体与阅读行为设置；统一品牌图标（浏览器标签 / Launcher Hub / 桌面快捷方式） |
 | 工具区 | 过滤、高亮、查找、历史文件统一收进右侧搜索工具抽屉，四区各占一行；可固定，未固定时点击外部或切走视图自动收起 |
 | 访问统计（可选） | SQLite 记录在线与操作事件，仅白名单 IP 可查看；不记录日志正文 |
 | 性能 | 请求超时与取消、同键进行中请求共享、正文内存短期缓存、≥2500 行交给 Web Worker、视图 keep-alive |
@@ -126,7 +126,7 @@ log-viewer/
 
 ## 版本与安全
 
-- 版本号以 `VERSION` 为唯一版本源（`server.py` / `manage.py` / `updater.py` 统一读取 `updater.read_version`，兼容 BOM；不再硬编码兜底版本）；`frontend/package.json`、`frontend/src/constants/version.js`、`frontend/index.html` 等需同步，`scripts/build-release.py` 构建前会校验一致性。历史发布说明见 [`RELEASE_NOTES_v1.0.1.md`](RELEASE_NOTES_v1.0.1.md) / [`v1.4.0`](RELEASE_NOTES_v1.4.0.md) / [`v1.5.0`](RELEASE_NOTES_v1.5.0.md) / [`v1.6.0`](RELEASE_NOTES_v1.6.0.md) / [`v1.7.0`](RELEASE_NOTES_v1.7.0.md) / [`v1.7.1`](RELEASE_NOTES_v1.7.1.md) / [`v1.7.2`](RELEASE_NOTES_v1.7.2.md) / [`v1.7.3`](RELEASE_NOTES_v1.7.3.md) / [`v1.7.4`](RELEASE_NOTES_v1.7.4.md) / [`v1.7.5`](RELEASE_NOTES_v1.7.5.md)，本版变更见 [`RELEASE_NOTES_v1.7.6.md`](RELEASE_NOTES_v1.7.6.md) 与 [`docs/CHANGELOG.md`](docs/CHANGELOG.md)。
+- 版本号以 `VERSION` 为唯一版本源（`server.py` / `manage.py` / `updater.py` 统一读取 `updater.read_version`，兼容 BOM；不再硬编码兜底版本）；`frontend/package.json`、`frontend/src/constants/version.js`、`frontend/index.html` 等需同步，`scripts/build-release.py` 构建前会校验一致性。历史发布说明见 [`RELEASE_NOTES_v1.0.1.md`](RELEASE_NOTES_v1.0.1.md) / [`v1.4.0`](RELEASE_NOTES_v1.4.0.md) / [`v1.5.0`](RELEASE_NOTES_v1.5.0.md) / [`v1.6.0`](RELEASE_NOTES_v1.6.0.md) / [`v1.7.0`](RELEASE_NOTES_v1.7.0.md) / [`v1.7.1`](RELEASE_NOTES_v1.7.1.md) / [`v1.7.2`](RELEASE_NOTES_v1.7.2.md) / [`v1.7.3`](RELEASE_NOTES_v1.7.3.md) / [`v1.7.4`](RELEASE_NOTES_v1.7.4.md) / [`v1.7.5`](RELEASE_NOTES_v1.7.5.md) / [`v1.7.6`](RELEASE_NOTES_v1.7.6.md)，本版变更见 [`RELEASE_NOTES_v1.7.7.md`](RELEASE_NOTES_v1.7.7.md) 与 [`docs/CHANGELOG.md`](docs/CHANGELOG.md)。
 - 升级前端后执行 `python manage.py build`，再 `python manage.py restart`；在线更新可执行 `python manage.py update --now`，检查/离线包/回滚见 `--check` / `--from <zip>` / `--rollback`。
 - 发布打包：`python scripts/build-release.py`（自动构建前端并校验版本号同步），输出 `release/log-viewer-v<ver>.zip` 与 `release/release.json`（sha256 校验清单）；`--stage-only` 会在 `release/` 下保留暂存目录供检查；推送 `v*` tag 后由 `.github/workflows/release.yml` 上传 GitHub Release。
 - 含内网 host、账号或 IP 白名单的 `config/*.json` 与 `.env` 已 gitignore，**请勿推送到公开仓库**。

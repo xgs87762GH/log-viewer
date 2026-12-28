@@ -29,7 +29,7 @@
 | `constants/logContextConfig.js` | 上下文默认值与区间夹紧 |
 | `constants/logSearchTools.js` | 搜索工具区常量与高亮 class 白名单 |
 | `constants/themes.js` | 主题与日志区色板 |
-| `constants/settingsOptions.js` | 设置分区顺序、组件名与入参声明 |
+| `constants/settingsOptions.js` | 设置分区顺序、组件名与入参声明、环境推荐图标 `ENV_ICON_OPTIONS` |
 | `constants/storageKeys.js` | 所有 localStorage / sessionStorage 键的唯一来源 |
 | `utils/logParser.js` | 执行着色规则，追加高亮时只替换纯文本片段 |
 | `utils/logFileIndex.js` | 文件名索引的持久化、按日刷新与合并 |

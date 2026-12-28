@@ -118,7 +118,8 @@ def stage_project(stage: Path, version: str, asset_name: str) -> int:
     shutil.copytree(HERE, stage, ignore=_ignore, dirs_exist_ok=False)
     required = ["server.py", "updater.py", "manage.py", "config_store.py",
                 "access_store.py", "logcache.py", "procutil.py", "envfile.py",
-                "VERSION", "frontend/dist/index.html", "frontend/dist"]
+                "assets/log-viewer.ico", "VERSION",
+                "frontend/dist/index.html", "frontend/dist/favicon.svg", "frontend/dist"]
     for rel in required:
         if not (stage / rel).exists():
             raise SystemExit("发布包缺少必要文件：{}".format(rel))

@@ -8,7 +8,7 @@
 | `stop.cmd` | 幂等停止（已停止直接返回 0） |
 | `status.cmd` | 探测状态；`status.cmd -Json` 输出单行 `launcher-status/v1` JSON |
 | `launcher.json` | Hub 识别启动器目录 / 端口 / 图标用的元数据 |
-| `launcher-hub.import.json` | 可直接导入 Hub 的完整 manifest |
+| `launcher-hub.import.json` | 可直接导入 Hub 的完整 manifest（默认使用 `assets/log-viewer.ico` 品牌图标） |
 
 旧的 `Log-Viewer.bat` 与 `manage.py` 菜单保留不变，仍可双击使用。
 

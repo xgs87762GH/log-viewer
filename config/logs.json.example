@@ -6,7 +6,7 @@
   "environments": {
     "DEV": {
       "label": "开发环境",
-      "icon": "🔧",
+      "icon": "💻",
       "services": [
         {
           "module": "示例服务",
@@ -31,7 +31,7 @@
     },
     "TEST": {
       "label": "测试环境",
-      "icon": "🧪",
+      "icon": "🔬",
       "services": []
     }
   }
