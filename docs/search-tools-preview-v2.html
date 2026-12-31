@@ -1,0 +1,1140 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>搜索工具 · 更直观的改版方案</title>
+<style>
+*{box-sizing:border-box}
+html,body{margin:0;padding:0}
+body{
+  font-family:-apple-system,BlinkMacSystemFont,'Segoe UI','PingFang SC','Microsoft YaHei',sans-serif;
+  background:#080b10;color:#e6edf3;font-size:14px;line-height:1.55;
+}
+.page{max-width:1420px;margin:0 auto;padding:20px 24px 36px}
+.topbar{display:flex;align-items:center;flex-wrap:wrap;gap:12px;margin-bottom:16px}
+.topbar h1{font-size:19px;margin:0;font-weight:700}
+.topbar .sub{color:#8b949e;font-size:12.5px}
+.topbar .grow{flex:1}
+.pg-seg{display:inline-flex;background:#141a22;border:1px solid #2a3340;border-radius:11px;padding:4px;gap:3px}
+.pg-seg button{
+  border:0;background:transparent;color:#9aa7b6;font:inherit;font-size:13.5px;font-weight:600;
+  padding:8px 15px;border-radius:8px;cursor:pointer;display:inline-flex;align-items:center;gap:7px;transition:all .15s;
+}
+.pg-seg button small{font-weight:500;font-size:11px;color:#6e7c8c}
+.pg-seg button:hover{color:#e6edf3}
+.pg-seg button.on{background:#233247;color:#fff;box-shadow:inset 0 0 0 1px #3a5680}
+.pg-seg button.on small{color:#9ecbff}
+.pg-btn{border:1px solid #2a3340;background:#141a22;color:#c9d4e0;font:inherit;font-size:12.5px;padding:8px 13px;border-radius:9px;cursor:pointer}
+.pg-btn:hover{border-color:#3b4b5e;color:#fff}
+
+.layout{display:flex;gap:20px;align-items:flex-start}
+.side{width:286px;flex:none;display:flex;flex-direction:column;gap:12px}
+.card{background:#0f141b;border:1px solid #1f2935;border-radius:14px;padding:16px}
+.card h2{margin:0 0 2px;font-size:15px;display:flex;align-items:center;gap:8px}
+.card h2 .dot{width:8px;height:8px;border-radius:50%;background:#58a6ff;flex:none}
+.card .lead{color:#8b949e;font-size:12px;margin:2px 0 10px}
+.card h3{margin:12px 0 6px;font-size:11.5px;color:#7d8b9a;letter-spacing:.06em;font-weight:700}
+.card ul{margin:4px 0;padding-left:17px;color:#c2ccd8;font-size:12.5px}
+.card li{margin:5px 0}
+.card li b{color:#fff;font-weight:600}
+.card p{margin:5px 0;color:#b6c2cf;font-size:12.5px}
+.stage-wrap{flex:1;min-width:0}
+.stage-note{color:#7d8b9a;font-size:12.5px;margin:0 0 10px}
+
+/* ═══ 模拟应用 ═══ */
+.stage{
+  --bg:#0d1117;--s1:#161b22;--s2:#21262d;--s3:#2a313a;--bd:#30363d;--bd2:#4a5563;
+  --t1:#e6edf3;--t2:#9aa7b4;--t3:#6e7b88;
+  --ac:#58a6ff;--trc:#d2a8ff;--warn:#e3b341;--info:#3fb950;--err:#f85149;
+  --log-bg:#111418;--log-fg:#c8cdd5;--log-num:#555b66;
+  --sh:0 12px 34px rgba(0,0,0,.5);
+  background:var(--bg);color:var(--t1);border-radius:16px;border:1px solid #232c38;
+  overflow:hidden;box-shadow:0 24px 60px rgba(0,0,0,.5);position:relative;
+}
+.stage[data-theme="light"]{
+  --bg:#eef2f7;--s1:#ffffff;--s2:#f4f7fa;--s3:#eaeff5;--bd:#d5dde6;--bd2:#aebac8;
+  --t1:#1f2328;--t2:#57606a;--t3:#7d8792;
+  --ac:#0969da;--trc:#8250df;--warn:#9a6700;--info:#1a7f37;--err:#cf222e;
+  --log-bg:#ffffff;--log-fg:#2b3138;--log-num:#a5adb7;
+  --sh:0 12px 34px rgba(31,35,40,.18);
+  border-color:#d5dde6;
+}
+.mock-top{
+  height:46px;display:flex;align-items:center;gap:10px;padding:0 14px;
+  background:var(--s1);border-bottom:1px solid var(--bd);font-size:12.5px;color:var(--t2);
+}
+.mock-top .crumb{display:flex;align-items:center;gap:6px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.mock-top .crumb b{color:var(--t1);font-weight:600}
+.mock-top .sep{color:var(--t3)}
+.mock-top .grow{flex:1}
+.m-chip{
+  display:inline-flex;align-items:center;gap:5px;height:24px;padding:0 9px;border-radius:999px;
+  border:1px solid var(--bd);background:var(--s2);color:var(--t2);font-size:11.5px;white-space:nowrap;
+}
+.m-chip b{color:var(--t1);font-weight:700}
+.m-chip i{width:6px;height:6px;border-radius:50%;background:var(--info);display:inline-block}
+.m-btn{
+  display:inline-flex;align-items:center;gap:6px;height:30px;padding:0 12px;border-radius:9px;
+  border:1px solid var(--bd);background:var(--s2);color:var(--t1);font:inherit;font-size:12.5px;font-weight:600;cursor:pointer;
+}
+.m-btn:hover{border-color:var(--ac);color:var(--ac)}
+.m-btn.on{border-color:var(--ac);color:var(--ac);background:color-mix(in srgb,var(--ac) 13%,transparent)}
+
+.mock-main{position:relative;height:660px;display:flex;min-height:0;overflow:hidden}
+.log-pane{
+  flex:1;min-width:0;overflow:auto;background:var(--log-bg);color:var(--log-fg);
+  font-family:Consolas,'Courier New','Microsoft YaHei',monospace;font-size:12.5px;position:relative;scrollbar-width:thin;
+}
+.lg-line{
+  display:flex;align-items:baseline;gap:10px;padding:1px 14px 1px 0;white-space:pre;min-width:max-content;
+  border-left:3px solid transparent;line-height:22px;
+}
+.lg-line:hover{background:color-mix(in srgb,var(--log-fg) 7%,transparent)}
+.lg-no{width:44px;text-align:right;color:var(--log-num);font-size:11px;flex:none;user-select:none}
+.lg-time{color:var(--t3);flex:none}
+.lg-lv{flex:none;font-weight:700;font-size:11px;width:42px}
+.lvl-info .lg-lv{color:var(--info)}
+.lvl-warn .lg-lv{color:var(--warn)}
+.lvl-error .lg-lv{color:var(--err)}
+.lvl-error{border-left-color:var(--err);background:color-mix(in srgb,var(--err) 7%,transparent)}
+.lvl-debug .lg-lv{color:var(--t3)}
+.hl{background:color-mix(in srgb,var(--warn) 26%,transparent);color:var(--t1);border-radius:3px;padding:0 1px;box-shadow:inset 0 -2px 0 color-mix(in srgb,var(--warn) 70%,transparent)}
+.fm{background:color-mix(in srgb,var(--ac) 26%,transparent);border-radius:3px;padding:0 1px;box-shadow:0 0 0 1px color-mix(in srgb,var(--ac) 40%,transparent)}
+.fm.cur{background:var(--ac);color:#fff;box-shadow:0 0 0 2px color-mix(in srgb,var(--ac) 45%,transparent)}
+.lg-empty{padding:44px 20px;text-align:center;color:var(--t3);font-family:inherit;font-size:13px}
+
+/* ═══ 共用控件（大而清晰） ═══ */
+.b-inp{
+  width:100%;height:36px;padding:0 11px;border-radius:9px;border:1px solid var(--bd);
+  background:var(--s2);color:var(--t1);font:inherit;font-size:13px;outline:none;min-width:0;
+  transition:border-color .15s,box-shadow .15s;
+}
+.b-inp::placeholder{color:var(--t3)}
+.b-inp:focus{border-color:var(--ac);box-shadow:0 0 0 3px color-mix(in srgb,var(--ac) 22%,transparent)}
+select.b-inp{padding-right:6px;cursor:pointer}
+.b-btn{
+  display:inline-flex;align-items:center;justify-content:center;gap:6px;height:34px;padding:0 13px;
+  border-radius:9px;border:1px solid var(--bd);background:var(--s2);color:var(--t1);
+  font:inherit;font-size:12.5px;font-weight:600;cursor:pointer;white-space:nowrap;flex:none;transition:all .14s;
+}
+.b-btn:hover{border-color:var(--bd2);background:var(--s3)}
+.b-btn:disabled{opacity:.38;cursor:not-allowed}
+.b-btn.blue{color:var(--ac);border-color:color-mix(in srgb,var(--ac) 48%,transparent);background:color-mix(in srgb,var(--ac) 14%,transparent)}
+.b-btn.blue:hover{background:color-mix(in srgb,var(--ac) 24%,transparent)}
+.b-btn.red{color:var(--err);border-color:color-mix(in srgb,var(--err) 44%,transparent);background:color-mix(in srgb,var(--err) 10%,transparent)}
+.b-btn.red:hover{background:color-mix(in srgb,var(--err) 20%,transparent)}
+.b-btn.yellow{color:var(--warn);border-color:color-mix(in srgb,var(--warn) 46%,transparent);background:color-mix(in srgb,var(--warn) 13%,transparent)}
+.b-btn.yellow:hover{background:color-mix(in srgb,var(--warn) 24%,transparent)}
+.b-btn.amber{color:#ffb454;border-color:rgba(255,180,84,.46);background:rgba(255,180,84,.13)}
+.b-btn.ghost{border-color:transparent;background:transparent;color:var(--t2);font-weight:500}
+.b-btn.ghost:hover{background:var(--s2);color:var(--t1)}
+.b-btn.ghost.red-text{color:var(--err)}
+.b-btn.ghost.red-text:hover{background:color-mix(in srgb,var(--err) 12%,transparent)}
+.b-btn.sm{height:30px;padding:0 10px;font-size:12px;border-radius:8px}
+.b-btn.icon{width:32px;padding:0}
+.b-btn.icon.sm{width:30px}
+
+.pill{
+  display:inline-flex;align-items:center;gap:5px;height:27px;padding:0 5px 0 4px;border-radius:999px;
+  border:1px solid var(--bd);background:var(--s2);font-size:12px;color:var(--t1);max-width:100%;
+}
+.pill .p-tag{
+  border:0;cursor:pointer;font:inherit;font-size:10.5px;font-weight:700;height:19px;padding:0 7px;border-radius:999px;
+  display:inline-flex;align-items:center;flex:none;
+}
+.pill.keep{border-color:color-mix(in srgb,var(--ac) 45%,transparent);background:color-mix(in srgb,var(--ac) 9%,transparent)}
+.pill.keep .p-tag{background:color-mix(in srgb,var(--ac) 20%,transparent);color:var(--ac)}
+.pill.hide{border-color:color-mix(in srgb,var(--err) 45%,transparent);background:color-mix(in srgb,var(--err) 8%,transparent)}
+.pill.hide .p-tag{background:color-mix(in srgb,var(--err) 20%,transparent);color:var(--err)}
+.pill.hlterm{border-color:color-mix(in srgb,var(--warn) 48%,transparent);background:color-mix(in srgb,var(--warn) 10%,transparent)}
+.pill.hlterm .p-tag{background:color-mix(in srgb,var(--warn) 22%,transparent);color:var(--warn)}
+.pill .p-text{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:210px;font-family:Consolas,'Courier New',monospace;font-size:12px}
+.pill .p-x{
+  width:19px;height:19px;border-radius:50%;border:0;background:transparent;color:var(--t3);cursor:pointer;
+  display:inline-flex;align-items:center;justify-content:center;font-size:13px;line-height:1;flex:none;
+}
+.pill .p-x:hover{background:color-mix(in srgb,var(--err) 18%,transparent);color:var(--err)}
+.pills{display:flex;flex-wrap:wrap;gap:6px}
+
+.switch{display:inline-flex;align-items:center;gap:7px;font-size:12px;color:var(--t2);cursor:pointer;user-select:none}
+.switch input{position:absolute;opacity:0;pointer-events:none}
+.switch .track{width:30px;height:17px;border-radius:999px;background:var(--s3);border:1px solid var(--bd);position:relative;transition:all .15s;flex:none}
+.switch .track::after{content:"";position:absolute;top:1px;left:1px;width:13px;height:13px;border-radius:50%;background:var(--t2);transition:transform .15s,background .15s}
+.switch input:checked + .track{background:color-mix(in srgb,var(--ac) 36%,transparent);border-color:var(--ac)}
+.switch input:checked + .track::after{transform:translateX(13px);background:var(--ac)}
+
+.seg{display:inline-flex;background:var(--s2);border:1px solid var(--bd);border-radius:9px;padding:2px;gap:2px}
+.seg button{border:0;background:transparent;color:var(--t3);font:inherit;font-size:11.5px;font-weight:600;padding:4px 9px;border-radius:7px;cursor:pointer;white-space:nowrap}
+.seg button.on{background:color-mix(in srgb,var(--ac) 18%,transparent);color:var(--ac)}
+
+.reopen{
+  position:absolute;right:16px;bottom:16px;z-index:8;display:none;align-items:center;gap:6px;height:36px;padding:0 15px;
+  border-radius:999px;border:1px solid var(--ac);background:var(--s1);color:var(--ac);font:inherit;font-size:12.5px;font-weight:600;
+  cursor:pointer;box-shadow:var(--sh);
+}
+.reopen.show{display:inline-flex}
+
+/* 卡片头（方案1 / 3 共用） */
+.tool-head{display:flex;align-items:center;gap:8px;margin-bottom:3px}
+.tool-ico{
+  width:26px;height:26px;border-radius:8px;display:inline-flex;align-items:center;justify-content:center;flex:none;
+  background:color-mix(in srgb,var(--tc,var(--ac)) 16%,transparent);color:var(--tc,var(--ac));
+}
+.tool-title{font-size:13.5px;font-weight:700;color:var(--t1)}
+.tool-help{font-size:11.5px;color:var(--t3);line-height:1.5;margin:0 0 9px}
+.hint{font-size:11.5px;color:var(--t3);line-height:1.5}
+.count-big{font-variant-numeric:tabular-nums;font-weight:700;color:var(--ac)}
+.find-count{font-size:12px;font-weight:700;font-variant-numeric:tabular-nums;color:var(--ac);white-space:nowrap;flex:none}
+.find-count.empty{color:var(--t3);font-weight:500}
+.find-box{
+  display:flex;align-items:center;gap:8px;height:38px;padding:0 11px;border-radius:9px;
+  border:1px solid var(--bd);background:var(--s2);transition:border-color .15s,box-shadow .15s;
+}
+.find-box:focus-within{border-color:var(--ac);box-shadow:0 0 0 3px color-mix(in srgb,var(--ac) 22%,transparent)}
+.find-box .fi{color:var(--t3);display:inline-flex;flex:none}
+.find-box input{flex:1;min-width:0;border:0;outline:0;background:transparent;color:var(--t1);font:inherit;font-size:13px}
+.find-box input::placeholder{color:var(--t3)}
+
+/* ═══ 方案 1：宽抽屉 · 大按钮分区 ═══ */
+.s1{
+  position:absolute;top:0;right:0;bottom:0;width:440px;max-width:95%;z-index:5;
+  display:flex;flex-direction:column;background:var(--s1);border-left:1px solid var(--bd);box-shadow:var(--sh);
+}
+.s1.pinned{box-shadow:inset 3px 0 0 var(--ac),var(--sh)}
+.s1-head{display:flex;align-items:center;gap:8px;padding:12px 14px;border-bottom:1px solid var(--bd);flex:none}
+.s1-head h2{margin:0;font-size:15px;font-weight:700;flex:1;display:flex;align-items:center;gap:8px}
+.s1-head h2 svg{color:var(--ac)}
+.s1-head .b-btn{width:32px;padding:0}
+.s1-status{
+  flex:none;display:flex;align-items:center;gap:10px;padding:9px 14px;border-bottom:1px solid var(--bd);
+  background:var(--s2);font-size:12.5px;color:var(--t2);
+}
+.s1-status .bar{flex:1;height:6px;border-radius:999px;background:var(--s3);overflow:hidden;min-width:50px}
+.s1-status .bar i{display:block;height:100%;border-radius:999px;background:var(--ac);transition:width .2s}
+.s1-body{flex:1;min-height:0;overflow-y:auto;padding:12px;display:flex;flex-direction:column;gap:10px;scrollbar-width:thin}
+.s1-body::-webkit-scrollbar{width:8px}
+.s1-body::-webkit-scrollbar-thumb{background:var(--bd);border-radius:8px}
+.s1-card{background:var(--s2);border:1px solid var(--bd);border-radius:12px;padding:12px}
+.s1-card .row{display:flex;gap:8px}
+.s1-card .row .b-btn{flex:1}
+.s1-card .stack{display:flex;flex-direction:column;gap:9px}
+.s1-card .opt-row{display:flex;align-items:center;flex-wrap:wrap;gap:8px}
+.s1-card .opt-label{font-size:11.5px;color:var(--t3)}
+.s1-card .chips-block{display:flex;flex-direction:column;gap:7px}
+.s1-foot{flex:none;padding:9px 14px;border-top:1px solid var(--bd);font-size:11.5px;color:var(--t3);display:flex;gap:10px;align-items:center}
+
+/* ═══ 方案 2：顶部工具条 · 一框三用 ═══ */
+.s2{
+  position:absolute;left:0;right:0;top:0;z-index:5;background:var(--s1);border-bottom:1px solid var(--bd);
+  box-shadow:var(--sh);display:flex;flex-direction:column;max-height:78%;overflow:auto;
+}
+.s2-top{display:flex;align-items:center;gap:9px;padding:11px 14px 9px}
+.s2-top .quick{
+  flex:1;min-width:0;height:40px;padding:0 13px;border-radius:10px;border:1px solid var(--bd);
+  background:var(--s2);color:var(--t1);font:inherit;font-size:13.5px;outline:none;transition:border-color .15s,box-shadow .15s;
+}
+.s2-top .quick::placeholder{color:var(--t3)}
+.s2-top .quick:focus{border-color:var(--ac);box-shadow:0 0 0 3px color-mix(in srgb,var(--ac) 22%,transparent)}
+.s2-top .b-btn{height:40px;padding:0 14px;font-size:13px;border-radius:10px}
+.s2-top .head-actions{display:flex;gap:4px;flex:none}
+.s2-top .head-actions .b-btn{height:32px;width:32px;padding:0}
+.s2-row{display:flex;align-items:center;flex-wrap:wrap;gap:8px;padding:0 14px 10px}
+.s2-row .grp-label{font-size:11.5px;color:var(--t3);font-weight:600;flex:none;margin-right:-2px}
+.s2-row .sep-v{width:1px;height:18px;background:var(--bd);margin:0 3px;flex:none}
+.s2-row .find-inline{
+  display:inline-flex;align-items:center;gap:6px;height:30px;padding:0 8px;border-radius:8px;
+  border:1px solid color-mix(in srgb,#ffb454 45%,transparent);background:rgba(255,180,84,.10);color:var(--t1);font-size:12px;
+}
+.s2-row .find-inline .q{font-family:Consolas,'Courier New',monospace;max-width:150px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.s2-row .find-inline .b-btn{height:24px;width:24px;padding:0;border-radius:6px;background:transparent;border-color:transparent}
+.s2-row .recent{display:inline-flex;align-items:center;gap:5px;flex-wrap:wrap}
+.s2-row .recent button{
+  border:1px solid var(--bd);background:var(--s2);color:var(--t2);font:inherit;font-size:11.5px;
+  padding:2px 9px;border-radius:999px;cursor:pointer;
+}
+.s2-row .recent button:hover{border-color:var(--ac);color:var(--ac)}
+.s2-files{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:9px 14px;border-top:1px dashed var(--bd);background:color-mix(in srgb,var(--s2) 55%,transparent)}
+.s2-files .b-inp{height:32px;font-size:12.5px;width:auto;flex:1;min-width:120px}
+.s2-files .date{flex:none;width:150px}
+.s2-files .stat{font-size:11.5px;color:var(--t3);white-space:nowrap}
+
+/* ═══ 方案 3：底部对照面板 · 实时预览 ═══ */
+.s3{
+  position:absolute;left:0;right:0;bottom:0;height:340px;max-height:86%;z-index:5;
+  display:flex;flex-direction:column;background:var(--s1);border-top:1px solid var(--bd);
+  border-radius:14px 14px 0 0;box-shadow:0 -12px 34px rgba(0,0,0,.45);
+}
+.s3-head{display:flex;align-items:center;gap:10px;padding:10px 14px;border-bottom:1px solid var(--bd);flex:none}
+.s3-head h2{margin:0;font-size:14.5px;font-weight:700;display:flex;align-items:center;gap:8px}
+.s3-head h2 svg{color:var(--ac)}
+.s3-head .grow{flex:1}
+.s3-head .b-btn{width:32px;padding:0}
+.s3-body{flex:1;min-height:0;display:flex}
+.s3-left{width:360px;flex:none;border-right:1px solid var(--bd);padding:12px;display:flex;flex-direction:column;gap:10px;overflow-y:auto}
+.s3-tools{display:grid;grid-template-columns:repeat(4,1fr);gap:6px}
+.s3-tool{
+  position:relative;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;height:50px;
+  border-radius:10px;border:1px solid var(--bd);background:var(--s2);color:var(--t2);font:inherit;font-size:12px;font-weight:600;cursor:pointer;transition:all .15s;
+}
+.s3-tool:hover{color:var(--t1);border-color:var(--bd2)}
+.s3-tool.on{color:var(--tc,var(--ac));border-color:color-mix(in srgb,var(--tc,var(--ac)) 55%,transparent);background:color-mix(in srgb,var(--tc,var(--ac)) 13%,transparent)}
+.s3-tool .n{
+  position:absolute;top:-6px;right:-4px;min-width:17px;height:17px;padding:0 4px;border-radius:999px;font-size:10px;font-weight:700;
+  display:inline-flex;align-items:center;justify-content:center;background:var(--tc,var(--ac));color:#fff;border:2px solid var(--s1);
+}
+.s3-pane{display:flex;flex-direction:column;gap:9px;min-height:0}
+.s3-right{flex:1;min-width:0;padding:12px 14px;display:flex;flex-direction:column;gap:8px;min-height:0;background:color-mix(in srgb,var(--bg) 45%,var(--s1))}
+.s3-preview-hd{display:flex;align-items:center;gap:8px;font-size:12.5px;font-weight:700;color:var(--t1)}
+.s3-preview-hd .live{display:inline-flex;align-items:center;gap:5px;font-size:11px;font-weight:500;color:var(--info)}
+.s3-preview-hd .live i{width:6px;height:6px;border-radius:50%;background:var(--info);display:inline-block}
+.s3-preview-hd .grow{flex:1}
+.s3-preview-hd .stat{font-size:11.5px;font-weight:500;color:var(--t2);font-variant-numeric:tabular-nums}
+.s3-bar{height:8px;border-radius:999px;background:var(--s3);overflow:hidden;display:flex;flex:none}
+.s3-bar .kept{background:var(--ac);transition:width .2s}
+.s3-bar .hidden{background:var(--t3);opacity:.35}
+.s3-legend{display:flex;gap:14px;font-size:11.5px;color:var(--t2);flex:none}
+.s3-legend b{color:var(--t1)}
+.s3-legend .dot{display:inline-block;width:8px;height:8px;border-radius:2px;margin-right:4px}
+.s3-preview{
+  flex:1;min-height:0;overflow:auto;border:1px solid var(--bd);border-radius:10px;background:var(--log-bg);padding:6px 0;
+  font-family:Consolas,'Courier New','Microsoft YaHei',monospace;font-size:12px;color:var(--log-fg);
+}
+.s3-preview .pl{display:flex;gap:8px;padding:1px 10px;line-height:21px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.s3-preview .pl .n{color:var(--log-num);width:24px;text-align:right;flex:none;font-size:11px}
+.s3-preview .pl .lv{width:38px;flex:none;font-weight:700;font-size:11px}
+.s3-preview .pl.lvl-error .lv{color:var(--err)}
+.s3-preview .pl.lvl-warn .lv{color:var(--warn)}
+.s3-preview .pl.lvl-info .lv{color:var(--info)}
+.s3-preview .pl.lvl-debug .lv{color:var(--t3)}
+.s3-preview .pl .t{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.s3-preview .more{padding:4px 10px 2px;color:var(--t3);font-size:11px;font-family:inherit}
+.s3-empty{padding:18px;text-align:center;color:var(--t3);font-size:12px;font-family:inherit}
+
+@media (max-width:1120px){
+  .layout{flex-direction:column}
+  .side{width:100%;flex-direction:row;flex-wrap:wrap}
+  .side .card{flex:1 1 280px}
+  .stage-wrap{width:100%}
+}
+@media (max-width:760px){
+  .page{padding:14px 12px 30px}
+  .s1{width:95%}
+  .s3-body{flex-direction:column;overflow:auto}
+  .s3-left{width:100%;border-right:0;border-bottom:1px solid var(--bd);overflow:visible}
+  .s3-right{min-height:140px}
+  .mock-main{height:600px}
+  .s2-top{flex-wrap:wrap}
+  .s2-top .quick{flex-basis:100%}
+  .hide-sm{display:none}
+}
+</style>
+</head>
+<body>
+<div class="page">
+  <header class="topbar">
+    <h1>搜索工具 · 更直观的改版方案</h1>
+    <span class="sub">文案说人话 · 按钮带字 · 结果看得见</span>
+    <span class="grow"></span>
+    <div class="pg-seg" role="tablist" aria-label="切换方案">
+      <button data-action="scheme" data-scheme="1" role="tab">方案 1 <small>大按钮分区</small></button>
+      <button data-action="scheme" data-scheme="2" role="tab">方案 2 <small>一框三用</small></button>
+      <button data-action="scheme" data-scheme="3" role="tab">方案 3 <small>实时预览</small></button>
+    </div>
+    <button class="pg-btn" data-action="theme-toggle" id="themeBtn">切换浅色</button>
+  </header>
+
+  <div class="layout">
+    <aside class="side">
+      <div class="card" id="infoCard"></div>
+      <div class="card">
+        <h2><span class="dot" style="background:#3fb950"></span>可以直接试</h2>
+        <ul>
+          <li>在输入框里打 <b>payment</b>，点 <b>只看匹配的行</b> 或 <b>隐藏匹配的行</b>。</li>
+          <li>点条件上的 <b>保留 / 隐藏</b> 小标签，可一键切换。</li>
+          <li>查找框输入 <b>order</b>，点 <b>上一处 / 下一处</b>，日志区会跟着跳。</li>
+          <li>右上角可切换 <b>深色 / 浅色</b>，抽屉可固定或收起。</li>
+        </ul>
+      </div>
+    </aside>
+
+    <section class="stage-wrap">
+      <p class="stage-note">三套方案都把「∋ / ≠」符号换成中文按钮、把提示写清楚，并让「当前显示多少行 / 匹配多少处」随时可见。</p>
+      <div class="stage" id="stage" data-theme="dark">
+        <div class="mock-top">
+          <div class="crumb"><b>DEV</b><span class="sep">/</span><span>order-service</span><span class="sep">/</span><b id="fileName">app.log</b></div>
+          <span class="m-chip hide-sm"><i></i>在线</span>
+          <span class="m-chip" id="topVisible">可见 0 行</span>
+          <span class="grow"></span>
+          <button class="m-btn on" data-action="toggle-panel" id="topToggle">搜索工具</button>
+        </div>
+        <div class="mock-main">
+          <div class="log-pane" id="logPane"></div>
+          <div id="overlay"></div>
+          <button class="reopen" id="reopenBtn" data-action="toggle-panel">打开搜索工具</button>
+        </div>
+      </div>
+    </section>
+  </div>
+</div>
+
+<script>
+/* ── 图标 ─────────────────────────────────────────────── */
+const S = (d, extra = '') => `<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" ${extra}>${d}</svg>`
+const ICONS = {
+  search: S('<circle cx="11" cy="11" r="7"/><path d="M20 20l-3.6-3.6"/>'),
+  filter: S('<path d="M3 5h18l-7 8v5l-4 2v-7L3 5z"/>'),
+  highlight: S('<path d="M9 11l-4 4v4h4l4-4"/><path d="M14 8l4 4"/><path d="M15 5l4-4 4 4-4 4-4-4z"/>'),
+  find: S('<circle cx="10.5" cy="10.5" r="6.5"/><path d="M20 20l-4.2-4.2"/><path d="M10.5 7.5v6M7.5 10.5h6"/>'),
+  file: S('<path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5"/>'),
+  pin: S('<path d="M12 17v5"/><path d="M9 3h6l-1 6 3 3v2H7v-2l3-3-1-6z"/>'),
+  close: S('<path d="M6 6l12 12M18 6L6 18"/>'),
+  refresh: S('<path d="M20 11a8 8 0 1 0-2.3 6.3"/><path d="M20 4v7h-7"/>'),
+  plus: S('<path d="M12 5v14M5 12h14"/>'),
+  check: S('<path d="M5 12l4.5 4.5L19 7"/>'),
+  hide: S('<path d="M4 4l16 16"/><path d="M10.6 6.2A9.7 9.7 0 0 1 12 6c5 0 8.5 6 8.5 6a15 15 0 0 1-3 3.7"/><path d="M6.5 8.2A15 15 0 0 0 3.5 12s3.5 6 8.5 6c1 0 2-.2 2.9-.6"/>'),
+  up: S('<path d="M12 19V5M6 11l6-6 6 6"/>'),
+  down: S('<path d="M12 5v14M6 13l6 6 6-6"/>'),
+  calendar: S('<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M8 3v4M16 3v4M3 10h18"/>'),
+}
+
+/* ── 工具元数据 ───────────────────────────────────────── */
+const TOOLS = {
+  filter:    { label: '过滤', icon: 'filter',    color: 'var(--ac)',   help: '输入关键词，再选「只看包含的行」或「隐藏包含的行」；可叠加多条。' },
+  highlight: { label: '高亮', icon: 'highlight', color: 'var(--warn)', help: '输入关键词，日志里出现的地方会标黄，不会隐藏任何行。' },
+  find:      { label: '查找', icon: 'find',      color: '#ffb454',     help: '输入关键词，点「上一处 / 下一处」在日志里定位跳转。' },
+  files:     { label: '文件', icon: 'file',      color: 'var(--info)', help: '按日期筛选或切换历史归档文件。' },
+}
+const TOOL_KEYS = ['filter', 'highlight', 'find', 'files']
+
+/* ── 模拟日志 ─────────────────────────────────────────── */
+const LOGS = [
+  { no: 1,  time: '14:01:02', level: 'INFO',  text: '[http-nio-8080-exec-3] c.l.order.OrderController - 创建订单 orderId=202612310001 userId=U10086 amount=199.00' },
+  { no: 2,  time: '14:01:02', level: 'INFO',  text: '[http-nio-8080-exec-3] c.l.order.OrderService - 校验库存 sku=SKU-8821 qty=2 orderId=202612310001' },
+  { no: 3,  time: '14:01:02', level: 'DEBUG', text: '[http-nio-8080-exec-3] c.l.mapper.SqlSession - ==>  Preparing: SELECT * FROM t_order WHERE order_id = ?' },
+  { no: 4,  time: '14:01:02', level: 'DEBUG', text: '[http-nio-8080-exec-3] c.l.mapper.SqlSession - <==      Total: 1' },
+  { no: 5,  time: '14:01:03', level: 'INFO',  text: '[http-nio-8080-exec-3] c.l.pay.PaymentService - 调用支付网关 orderId=202612310001 timeout=3000ms' },
+  { no: 6,  time: '14:01:04', level: 'WARN',  text: '[http-nio-8080-exec-3] c.l.pay.PaymentService - 支付回调延迟 1250ms orderId=202612310001' },
+  { no: 7,  time: '14:01:05', level: 'INFO',  text: '[scheduler-1] c.l.health.HealthCheckTask - 健康检查 心跳正常' },
+  { no: 8,  time: '14:01:06', level: 'ERROR', text: '[http-nio-8080-exec-5] c.l.order.OrderController - 处理订单失败 orderId=202612310002 java.net.SocketTimeoutException: Read timed out' },
+  { no: 9,  time: '14:01:06', level: 'WARN',  text: '[http-nio-8080-exec-5] c.l.order.OrderService - 订单回滚 orderId=202612310002 reason=TIMEOUT' },
+  { no: 10, time: '14:01:07', level: 'INFO',  text: '[http-nio-8080-exec-6] c.l.order.OrderController - 创建订单 orderId=202612310003 userId=U10087 amount=59.90' },
+  { no: 11, time: '14:01:07', level: 'DEBUG', text: '[http-nio-8080-exec-6] c.l.mapper.SqlSession - ==>  Preparing: INSERT INTO t_order_item(order_id, sku, qty) VALUES (?, ?, ?)' },
+  { no: 12, time: '14:01:08', level: 'INFO',  text: '[http-nio-8080-exec-6] c.l.pay.PaymentService - 支付成功 orderId=202612310003 channel=WECHAT' },
+  { no: 13, time: '14:01:12', level: 'INFO',  text: '[http-nio-8080-exec-8] c.l.order.OrderController - 查询订单详情 orderId=202612310001' },
+  { no: 14, time: '14:01:13', level: 'WARN',  text: '[http-nio-8080-exec-8] c.l.cache.RedisCache - 缓存未命中 key=order:202612310001，回源数据库' },
+  { no: 15, time: '14:01:14', level: 'INFO',  text: '[http-nio-8080-exec-8] c.l.order.OrderService - 订单详情返回 orderId=202612310001 status=PAID' },
+  { no: 16, time: '14:01:18', level: 'INFO',  text: '[scheduler-2] c.l.health.HealthCheckTask - 健康检查 心跳正常' },
+  { no: 17, time: '14:01:20', level: 'ERROR', text: '[http-nio-8080-exec-9] c.l.order.OrderController - 处理订单失败 orderId=202612310004 java.sql.SQLException: Lock wait timeout exceeded' },
+  { no: 18, time: '14:01:20', level: 'DEBUG', text: '[http-nio-8080-exec-9] c.l.mapper.SqlSession - <==      Updates: 0' },
+  { no: 19, time: '14:01:21', level: 'WARN',  text: '[http-nio-8080-exec-9] c.l.order.OrderService - 重试创建订单 orderId=202612310004 retry=1' },
+  { no: 20, time: '14:01:23', level: 'INFO',  text: '[http-nio-8080-exec-9] c.l.order.OrderController - 创建订单成功 orderId=202612310004' },
+  { no: 21, time: '14:01:25', level: 'INFO',  text: '[http-nio-8080-exec-11] c.l.pay.PaymentService - 调用支付网关 orderId=202612310004 timeout=3000ms' },
+  { no: 22, time: '14:01:26', level: 'DEBUG', text: '[http-nio-8080-exec-11] c.l.mapper.SqlSession - ==>  Preparing: UPDATE t_order SET status = ? WHERE order_id = ?' },
+  { no: 23, time: '14:01:26', level: 'DEBUG', text: '[http-nio-8080-exec-11] c.l.mapper.SqlSession - <==      Updates: 1' },
+  { no: 24, time: '14:01:27', level: 'INFO',  text: '[http-nio-8080-exec-11] c.l.pay.PaymentService - 支付成功 orderId=202612310004 channel=ALIPAY' },
+  { no: 25, time: '14:01:30', level: 'WARN',  text: '[http-nio-8080-exec-12] c.l.order.OrderController - 请求参数校验失败 orderId= 缺少 userId' },
+  { no: 26, time: '14:01:31', level: 'INFO',  text: '[scheduler-1] c.l.health.HealthCheckTask - 健康检查 心跳正常' },
+  { no: 27, time: '14:01:34', level: 'ERROR', text: '[http-nio-8080-exec-14] c.l.order.OrderController - 处理订单失败 orderId=202612310005 java.net.SocketTimeoutException: connect timed out' },
+  { no: 28, time: '14:01:35', level: 'INFO',  text: '[http-nio-8080-exec-15] c.l.order.OrderController - 创建订单 orderId=202612310006 userId=U10088 amount=1280.00' },
+  { no: 29, time: '14:01:36', level: 'DEBUG', text: '[http-nio-8080-exec-15] c.l.mapper.SqlSession - ==>  Preparing: SELECT * FROM t_order WHERE order_id = ?' },
+  { no: 30, time: '14:01:37', level: 'INFO',  text: '[http-nio-8080-exec-15] c.l.order.OrderService - 订单创建完成 orderId=202612310006' },
+]
+
+/* ── 状态 ─────────────────────────────────────────────── */
+const state = {
+  scheme: '1',
+  theme: 'dark',
+  activeTool: 'filter',
+  open: true,
+  pinned: true,
+  filters: [
+    { id: 1, mode: 'include', text: 'order' },
+    { id: 2, mode: 'exclude', text: '心跳' },
+  ],
+  matchMode: 'and',
+  hideSql: true,
+  highlights: ['timeout', 'ERROR'],
+  findQuery: 'order',
+  findIndex: 0,
+  drafts: { filter: '', highlight: '', quick: '' },
+  dateFilter: '',
+  selectedFile: 'app.log',
+  files: [
+    { name: 'app.log', label: '当前（app.log） · 2.4 MB', active: true },
+    { name: 'app.2026-12-30.0.log', label: '2026-12-30 #0 · 10.2 MB' },
+    { name: 'app.2026-12-29.1.log', label: '2026-12-29 #1 · 9.8 MB' },
+    { name: 'app.2026-12-28.0.log', label: '2026-12-28 #0 · 8.1 MB' },
+  ],
+  refreshing: false,
+  recent: ['payment', 'orderId', 'timeout', '-心跳'],
+}
+let nextFilterId = 3
+let focusAfterRender = ''
+
+/* ── 过滤 / 查找 ──────────────────────────────────────── */
+function visibleLogs() {
+  let rows = LOGS.slice()
+  if (state.hideSql) rows = rows.filter((l) => !/SqlSession|Preparing:|Total:|Updates:/.test(l.text))
+  const inc = state.filters.filter((f) => f.mode === 'include').map((f) => f.text.toLowerCase())
+  const exc = state.filters.filter((f) => f.mode === 'exclude').map((f) => f.text.toLowerCase())
+  return rows.filter((l) => {
+    const t = l.text.toLowerCase()
+    if (exc.some((x) => t.includes(x))) return false
+    if (!inc.length) return true
+    return state.matchMode === 'and' ? inc.every((x) => t.includes(x)) : inc.some((x) => t.includes(x))
+  })
+}
+function findStatsTotal() {
+  const q = state.findQuery.trim().toLowerCase()
+  if (!q) return 0
+  let total = 0
+  for (const l of visibleLogs()) {
+    const t = l.text.toLowerCase()
+    let idx = 0
+    while ((idx = t.indexOf(q, idx)) !== -1) { total += 1; idx += q.length }
+  }
+  return total
+}
+function makeMarker() {
+  const find = state.findQuery.trim()
+  const hls = state.highlights.filter(Boolean)
+  const tokens = []
+  if (find) tokens.push(find)
+  for (const h of hls) if (!tokens.some((x) => x.toLowerCase() === h.toLowerCase())) tokens.push(h)
+  tokens.sort((a, b) => b.length - a.length)
+  const escRe = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+  return {
+    find, hls, count: 0,
+    re: tokens.length ? new RegExp(tokens.map(escRe).join('|'), 'gi') : null,
+  }
+}
+const esc = (s) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+function markWith(text, mk, total) {
+  if (!mk.re) return esc(text)
+  let out = ''
+  let last = 0
+  let m
+  mk.re.lastIndex = 0
+  while ((m = mk.re.exec(text)) !== null) {
+    out += esc(text.slice(last, m.index))
+    const hit = m[0]
+    const isFind = mk.find && hit.toLowerCase() === mk.find.toLowerCase()
+    const isHl = mk.hls.some((h) => h.toLowerCase() === hit.toLowerCase())
+    if (isFind) {
+      const idx = mk.count++
+      const cur = total && idx === state.findIndex % total ? ' cur' : ''
+      out += `<span class="fm${isHl ? ' hl' : ''}${cur}" data-fm="${idx}">${esc(hit)}</span>`
+    } else if (isHl) {
+      out += `<span class="hl">${esc(hit)}</span>`
+    } else {
+      out += esc(hit)
+    }
+    last = m.index + hit.length
+    if (m[0].length === 0) mk.re.lastIndex++
+  }
+  out += esc(text.slice(last))
+  return out
+}
+
+function renderLogs(scrollToMatch = false) {
+  const pane = document.getElementById('logPane')
+  const rows = visibleLogs()
+  const total = findStatsTotal()
+  const mk = makeMarker()
+  if (!rows.length) {
+    pane.innerHTML = '<div class="lg-empty">没有符合条件的日志行 · 调整过滤条件或点「清空」</div>'
+  } else {
+    pane.innerHTML = rows.map((l) => `
+      <div class="lg-line lvl-${l.level.toLowerCase()}" data-no="${l.no}">
+        <span class="lg-no">${l.no}</span>
+        <span class="lg-time">${l.time}</span>
+        <span class="lg-lv">${l.level}</span>
+        <span class="lg-tx">${markWith(l.text, mk, total)}</span>
+      </div>`).join('')
+  }
+  const top = document.getElementById('topVisible')
+  if (top) top.innerHTML = `可见 <b>${rows.length}</b> / ${LOGS.length} 行`
+  updateCounts()
+  if (scrollToMatch) {
+    const cur = pane.querySelector('.fm.cur')
+    if (cur) {
+      const line = cur.closest('.lg-line')
+      pane.scrollTop = Math.max(0, line.offsetTop - pane.clientHeight / 2 + 12)
+    }
+  }
+}
+
+function updateCounts() {
+  const total = findStatsTotal()
+  const current = total ? (state.findIndex % total) + 1 : 0
+  const label = total ? `第 ${current} / ${total} 处` : '无匹配'
+  document.querySelectorAll('[data-find-count]').forEach((el) => {
+    el.textContent = label
+    el.classList.toggle('empty', !total)
+  })
+  document.querySelectorAll('[data-badge="find"]').forEach((el) => {
+    el.textContent = String(total)
+    el.style.display = total ? '' : 'none'
+  })
+}
+
+/* ── 条件芯片 ─────────────────────────────────────────── */
+function filterPillsHtml() {
+  if (!state.filters.length) return '<span class="hint">暂无过滤条件</span>'
+  return `<div class="pills">${state.filters.map((f) => `
+    <span class="pill ${f.mode === 'exclude' ? 'hide' : 'keep'}">
+      <button type="button" class="p-tag" data-action="toggle-filter" data-id="${f.id}" title="点击切换为「${f.mode === 'exclude' ? '保留' : '隐藏'}」">${f.mode === 'exclude' ? '隐藏' : '保留'}</button>
+      <span class="p-text" title="${esc(f.text)}">${esc(f.text)}</span>
+      <button type="button" class="p-x" data-action="remove-filter" data-id="${f.id}" title="移除这条条件">×</button>
+    </span>`).join('')}</div>`
+}
+function highlightPillsHtml() {
+  if (!state.highlights.length) return '<span class="hint">暂无高亮词</span>'
+  return `<div class="pills">${state.highlights.map((t) => `
+    <span class="pill hlterm">
+      <span class="p-tag">高亮</span>
+      <span class="p-text" title="${esc(t)}">${esc(t)}</span>
+      <button type="button" class="p-x" data-action="remove-highlight" data-term="${esc(t)}" title="移除高亮词">×</button>
+    </span>`).join('')}</div>`
+}
+
+/* ── 各工具控件（大按钮 + 人话文案） ─────────────────── */
+function filterControls() {
+  return `
+    <div class="stack">
+      <input class="b-inp" data-draft="filter" value="${esc(state.drafts.filter)}" placeholder="输入关键词，例如：timeout 或 payment（-开头表示隐藏）" aria-label="过滤关键词" autocomplete="off">
+      <div class="row">
+        <button type="button" class="b-btn blue" data-action="add-filter" data-mode="include">${ICONS.check}<span>只看包含的行</span></button>
+        <button type="button" class="b-btn red" data-action="add-filter" data-mode="exclude">${ICONS.hide}<span>隐藏包含的行</span></button>
+      </div>
+      ${filterPillsHtml()}
+      <div class="opt-row">
+        <span class="opt-label">多条「保留」条件时：</span>
+        <div class="seg" role="group" aria-label="多个保留条件的关系">
+          <button type="button" class="${state.matchMode === 'and' ? 'on' : ''}" data-action="set-match" data-mode="and">全部满足</button>
+          <button type="button" class="${state.matchMode === 'or' ? 'on' : ''}" data-action="set-match" data-mode="or">任一满足</button>
+        </div>
+        <span style="flex:1"></span>
+        <button type="button" class="b-btn ghost red-text sm" data-action="clear-filters" ${state.filters.length ? '' : 'disabled'}>清空过滤</button>
+      </div>
+      <label class="switch" title="隐藏 SQL 语句行（可在设置中关闭该开关）">
+        <input type="checkbox" data-change="hide-sql" ${state.hideSql ? 'checked' : ''}>
+        <span class="track"></span><span>自动隐藏 SQL 语句行</span>
+      </label>
+    </div>`
+}
+function highlightControls() {
+  return `
+    <div class="stack">
+      <input class="b-inp" data-draft="highlight" value="${esc(state.drafts.highlight)}" placeholder="输入要高亮的词，例如：timeout" aria-label="高亮关键词" autocomplete="off">
+      <div class="row">
+        <button type="button" class="b-btn yellow" data-action="add-highlight">${ICONS.plus}<span>添加高亮</span></button>
+        <button type="button" class="b-btn ghost red-text" data-action="clear-highlights" ${state.highlights.length ? '' : 'disabled'}>清空高亮</button>
+      </div>
+      ${highlightPillsHtml()}
+      <span class="hint">高亮只染色，不会隐藏任何行。</span>
+    </div>`
+}
+function findControls() {
+  return `
+    <div class="stack">
+      <div class="find-box">
+        <span class="fi">${ICONS.search}</span>
+        <input data-draft="find" value="${esc(state.findQuery)}" placeholder="输入要查找的词，例如：order" aria-label="查找关键词" autocomplete="off">
+        <span class="find-count" data-find-count>无匹配</span>
+      </div>
+      <div class="row">
+        <button type="button" class="b-btn" data-action="find-prev">${ICONS.up}<span>上一处</span></button>
+        <button type="button" class="b-btn" data-action="find-next">${ICONS.down}<span>下一处</span></button>
+        <button type="button" class="b-btn ghost red-text" data-action="clear-find" ${state.findQuery ? '' : 'disabled'}>清空</button>
+      </div>
+      <span class="hint">按 Enter 跳到下一处，Shift + Enter 上一处。</span>
+    </div>`
+}
+function filesControls() {
+  const cur = state.files.find((f) => f.name === state.selectedFile)
+  return `
+    <div class="stack">
+      <div class="row">
+        <input class="b-inp" data-draft="date" value="${esc(state.dateFilter)}" placeholder="按日期筛选，例如 2026-12-30" aria-label="按日期筛选" style="flex:1">
+        <button type="button" class="b-btn" data-action="refresh-files" title="重新探测目录">${ICONS.refresh}<span>${state.refreshing ? '刷新中…' : '刷新列表'}</span></button>
+      </div>
+      <select class="b-inp" data-change="file" aria-label="选择日志文件">
+        ${state.files.map((f) => `<option value="${f.name}" ${f.name === state.selectedFile ? 'selected' : ''}>${esc(f.label)}</option>`).join('')}
+      </select>
+      <div class="pills">
+        <span class="m-chip">${state.files.length} 个归档</span>
+        <span class="m-chip">本地缓存 2 · 18.4 MB</span>
+        <span class="m-chip">${cur && cur.active ? '当前活跃文件' : '历史归档'}</span>
+      </div>
+      <span class="hint">日期和文件列表联动；点「刷新列表」会重新探测目录。</span>
+    </div>`
+}
+function toolControls(key) {
+  if (key === 'filter') return filterControls()
+  if (key === 'highlight') return highlightControls()
+  if (key === 'find') return findControls()
+  return filesControls()
+}
+function toolHeadHtml(key) {
+  const t = TOOLS[key]
+  return `<div class="tool-head"><span class="tool-ico" style="--tc:${t.color}">${ICONS[t.icon]}</span><span class="tool-title">${t.label}</span></div>
+    <p class="tool-help">${t.help}</p>`
+}
+function badgeFor(key) {
+  if (key === 'filter') return state.filters.length
+  if (key === 'highlight') return state.highlights.length
+  if (key === 'find') return findStatsTotal()
+  return 0
+}
+function headButtonsHtml() {
+  return `<button type="button" class="b-btn ghost ${state.pinned ? 'on' : ''}" data-action="toggle-pin" title="${state.pinned ? '取消固定（可收起）' : '固定展开'}" aria-label="固定工具区" style="${state.pinned ? 'color:var(--ac);border-color:color-mix(in srgb,var(--ac) 50%,transparent)' : ''}">${ICONS.pin}</button>
+    <button type="button" class="b-btn ghost" data-action="close-panel" title="收起" aria-label="收起">${ICONS.close}</button>`
+}
+
+/* ── 方案 1：宽抽屉 · 大按钮分区 ─────────────────────── */
+function renderS1() {
+  const rows = visibleLogs()
+  const pct = Math.round((rows.length / LOGS.length) * 100)
+  return `<aside class="s1 ${state.pinned ? 'pinned' : ''}" aria-label="日志搜索工具">
+    <header class="s1-head">
+      <h2>${ICONS.search}搜索工具</h2>
+      ${headButtonsHtml()}
+    </header>
+    <div class="s1-status">
+      <span>当前显示 <span class="count-big">${rows.length}</span> / ${LOGS.length} 行</span>
+      <span class="bar"><i style="width:${pct}%"></i></span>
+      <button type="button" class="b-btn ghost red-text sm" data-action="reset-all" ${(state.filters.length || state.highlights.length || state.findQuery) ? '' : 'disabled'}>重置全部</button>
+    </div>
+    <div class="s1-body">
+      ${TOOL_KEYS.map((k) => `<section class="s1-card">${toolHeadHtml(k)}${toolControls(k)}</section>`).join('')}
+    </div>
+    <footer class="s1-foot">提示：过滤条件可点「保留 / 隐藏」标签直接切换。</footer>
+  </aside>`
+}
+
+/* ── 方案 2：顶部工具条 · 一框三用 ───────────────────── */
+function renderS2() {
+  const rows = visibleLogs()
+  const total = findStatsTotal()
+  const cur = state.files.find((f) => f.name === state.selectedFile)
+  return `<section class="s2" aria-label="搜索工具条">
+    <div class="s2-top">
+      <input class="quick" data-draft="quick" value="${esc(state.drafts.quick)}" placeholder="输入关键词，例如：payment 或 -心跳，然后点右边按钮" aria-label="搜索关键词" autocomplete="off">
+      <button type="button" class="b-btn blue" data-action="quick-filter">${ICONS.check}<span>只看匹配行</span></button>
+      <button type="button" class="b-btn yellow" data-action="quick-highlight">${ICONS.highlight}<span>高亮这个词</span></button>
+      <button type="button" class="b-btn amber" data-action="quick-find">${ICONS.find}<span>定位到匹配</span></button>
+      <div class="head-actions">${headButtonsHtml()}</div>
+    </div>
+    <div class="s2-row">
+      <span class="grp-label">过滤</span>
+      ${filterPillsHtml()}
+      <div class="seg" role="group" aria-label="多个保留条件的关系">
+        <button type="button" class="${state.matchMode === 'and' ? 'on' : ''}" data-action="set-match" data-mode="and">全部满足</button>
+        <button type="button" class="${state.matchMode === 'or' ? 'on' : ''}" data-action="set-match" data-mode="or">任一满足</button>
+      </div>
+      <span class="sep-v"></span>
+      <span class="grp-label">高亮</span>
+      ${highlightPillsHtml()}
+      <span class="sep-v"></span>
+      <span class="grp-label">查找</span>
+      ${state.findQuery
+        ? `<span class="find-inline"><span class="q">${esc(state.findQuery)}</span><span class="find-count" data-find-count>无匹配</span>
+             <button type="button" class="b-btn" data-action="find-prev" title="上一处">${ICONS.up}</button>
+             <button type="button" class="b-btn" data-action="find-next" title="下一处">${ICONS.down}</button>
+             <button type="button" class="b-btn" data-action="clear-find" title="清空查找">×</button></span>`
+        : '<span class="hint">未查找</span>'}
+      <span style="flex:1"></span>
+      <button type="button" class="b-btn ghost red-text sm" data-action="reset-all" ${(state.filters.length || state.highlights.length || state.findQuery) ? '' : 'disabled'}>重置全部</button>
+    </div>
+    <div class="s2-row">
+      <span class="grp-label">最近用过</span>
+      <span class="recent">${state.recent.map((r) => `<button type="button" data-action="fill-quick" data-text="${esc(r)}">${esc(r)}</button>`).join('')}</span>
+      <span class="sep-v"></span>
+      <span class="grp-label">当前显示</span><span class="m-chip"><b>${rows.length}</b> / ${LOGS.length} 行</span>
+      <span class="m-chip">${total ? `查找 ${total} 处` : '无查找'}</span>
+    </div>
+    <div class="s2-files">
+      <span class="grp-label">日志文件</span>
+      <input class="b-inp date" data-draft="date" value="${esc(state.dateFilter)}" placeholder="按日期筛选" aria-label="按日期筛选">
+      <select class="b-inp" data-change="file" aria-label="选择日志文件" style="max-width:320px">
+        ${state.files.map((f) => `<option value="${f.name}" ${f.name === state.selectedFile ? 'selected' : ''}>${esc(f.label)}</option>`).join('')}
+      </select>
+      <button type="button" class="b-btn sm" data-action="refresh-files">${ICONS.refresh}<span>${state.refreshing ? '刷新中…' : '刷新列表'}</span></button>
+      <span class="stat">${cur && cur.active ? '当前活跃文件' : '历史归档'} · 本地缓存 2 个</span>
+    </div>
+  </section>`
+}
+
+/* ── 方案 3：底部对照面板 · 实时预览 ─────────────────── */
+function renderS3() {
+  const rows = visibleLogs()
+  const hidden = LOGS.length - rows.length
+  const pct = Math.round((rows.length / LOGS.length) * 100)
+  const total = findStatsTotal()
+  const mk = makeMarker()
+  const previewRows = rows.slice(0, 4)
+  const previewHtml = previewRows.length
+    ? previewRows.map((l) => `<div class="pl lvl-${l.level.toLowerCase()}"><span class="n">${l.no}</span><span class="lv">${l.level}</span><span class="t">${markWith(l.text, mk, total)}</span></div>`).join('')
+      + (rows.length > 4 ? `<div class="more">… 其余 ${rows.length - 4} 行已同步显示在左侧日志区</div>` : '')
+    : '<div class="s3-empty">当前条件没有命中任何日志行</div>'
+  const tool = state.activeTool
+  return `<section class="s3" aria-label="搜索工具">
+    <header class="s3-head">
+      <h2>${ICONS.search}搜索工具</h2>
+      <span class="m-chip"><i></i>日志区已实时同步</span>
+      <span class="grow"></span>
+      ${headButtonsHtml()}
+    </header>
+    <div class="s3-body">
+      <div class="s3-left">
+        <div class="s3-tools">
+          ${TOOL_KEYS.map((k) => {
+            const t = TOOLS[k]
+            const n = badgeFor(k)
+            return `<button type="button" class="s3-tool ${k === tool ? 'on' : ''}" style="--tc:${t.color}" data-action="set-tool" data-tool="${k}">
+              ${ICONS[t.icon]}<span>${t.label}</span>
+              ${k === 'find'
+                ? `<span class="n" data-badge="find" ${n ? '' : 'style="display:none"'}>${n}</span>`
+                : (n ? `<span class="n">${n}</span>` : '')}
+            </button>`
+          }).join('')}
+        </div>
+        <div class="s3-pane">
+          ${toolHeadHtml(tool)}
+          ${toolControls(tool)}
+        </div>
+      </div>
+      <div class="s3-right">
+        <div class="s3-preview-hd">
+          <span>实时预览</span>
+          <span class="live"><i></i>跟随左侧操作变化</span>
+          <span class="grow"></span>
+          <span class="stat">保留 <b>${rows.length}</b> 行 · 隐藏 <b>${hidden}</b> 行</span>
+        </div>
+        <div class="s3-bar"><span class="kept" style="width:${pct}%"></span><span class="hidden" style="width:${100 - pct}%"></span></div>
+        <div class="s3-legend">
+          <span><span class="dot" style="background:var(--ac)"></span>显示中 <b>${rows.length}</b> 行</span>
+          <span><span class="dot" style="background:var(--t3);opacity:.5"></span>被过滤 <b>${hidden}</b> 行</span>
+          <span>${total ? `查找命中 <b>${total}</b> 处` : '未设置查找'}</span>
+        </div>
+        <div class="s3-preview">${previewHtml}</div>
+      </div>
+    </div>
+  </section>`
+}
+
+/* ── 渲染总控 ─────────────────────────────────────────── */
+function renderOverlay() {
+  const overlay = document.getElementById('overlay')
+  const reopen = document.getElementById('reopenBtn')
+  const topToggle = document.getElementById('topToggle')
+  if (!state.open) {
+    overlay.innerHTML = ''
+    reopen.classList.add('show')
+    topToggle.classList.remove('on')
+    return
+  }
+  reopen.classList.remove('show')
+  topToggle.classList.add('on')
+  if (state.scheme === '1') overlay.innerHTML = renderS1()
+  else if (state.scheme === '2') overlay.innerHTML = renderS2()
+  else overlay.innerHTML = renderS3()
+  updateCounts()
+  if (focusAfterRender) {
+    const el = overlay.querySelector(focusAfterRender)
+    if (el) el.focus()
+    focusAfterRender = ''
+  }
+}
+function renderAll(scrollToMatch = false) {
+  renderOverlay()
+  renderLogs(scrollToMatch)
+}
+
+/* ── 说明面板 ─────────────────────────────────────────── */
+const INFO = {
+  '1': {
+    title: '方案 1 · 宽抽屉 + 大按钮分区',
+    lead: '还是右侧抽屉，但加宽到 440px，四块内容全部摊开；每个操作都写成一句人话。',
+    why: [
+      '<b>按钮不再用符号</b>：∋ / ≠ 换成「只看包含的行」「隐藏包含的行」，一眼知道点下去会发生什么。',
+      '<b>条件看得懂</b>：每条条件直接标「保留 / 隐藏」，点标签就能切换。',
+      '<b>结果随时可见</b>：顶部进度条 +「当前显示 18 / 30 行」，改条件立刻看到变化。',
+      '<b>输入提示带例子</b>：占位文案直接告诉你「例如：timeout 或 payment」。',
+    ],
+    fit: '改动最小：沿用现有抽屉位置和四个分区，只重排宽度、按钮与文案，开发量最可控。',
+  },
+  '2': {
+    title: '方案 2 · 顶部工具条 + 一框三用',
+    lead: '不再分四个输入框：顶部只留一个大输入框，输入一次，三个按钮决定要做什么。',
+    why: [
+      '<b>一个输入框搞定</b>：输入 payment 后，点「只看匹配行 / 高亮这个词 / 定位到匹配」任一即可。',
+      '<b>三个动作并排</b>：蓝=过滤、黄=高亮、橙=查找，颜色和文字都直白。',
+      '<b>已生效条件集中展示</b>：过滤、高亮、查找结果并排一行，带「最近用过」一键回填。',
+      '<b>不挡日志</b>：工具条从顶部展开，日志区在下方完整可见，看结果更直接。',
+    ],
+    fit: '最适合「我就想输个词看看」的日常用法；需要一次做多件事时仍然顺手。',
+  },
+  '3': {
+    title: '方案 3 · 底部对照面板 + 实时预览',
+    lead: '操作在左、效果在右：左边改条件，右边立刻预览保留 / 隐藏的行数与样例。',
+    why: [
+      '<b>所见即所得</b>：右侧预览区实时显示保留了多少行、隐藏了多少行，以及前 4 条命中日志。',
+      '<b>大图标页签带数量</b>：过滤 / 高亮 / 查找 / 文件四个大按钮，每个都有中文名和计数徽标。',
+      '<b>按钮同样是中文</b>：只看包含的行、隐藏包含的行、上一处 / 下一处，没有符号。',
+      '<b>面板不遮日志</b>：停靠在底部，日志区在上方，预览和正文上下对照。',
+    ],
+    fit: '最适合不确定「这条条件会留下什么」的时候，先看预览再决定。',
+  },
+}
+function renderInfo() {
+  const d = INFO[state.scheme]
+  document.getElementById('infoCard').innerHTML = `
+    <h2><span class="dot"></span>${d.title}</h2>
+    <p class="lead">${d.lead}</p>
+    <h3>直观在哪</h3>
+    <ul>${d.why.map((x) => `<li>${x}</li>`).join('')}</ul>
+    <h3>适合</h3>
+    <p>${d.fit}</p>`
+}
+
+/* ── 动作 ─────────────────────────────────────────────── */
+function addFilter(mode) {
+  let text = state.drafts.filter.trim()
+  if (!text) return
+  if (!mode) {
+    if (text.startsWith('-') && text.length > 1) { mode = 'exclude'; text = text.slice(1).trim() }
+    else mode = 'include'
+  }
+  if (!text) return
+  state.filters.push({ id: nextFilterId++, mode, text })
+  state.drafts.filter = ''
+  focusAfterRender = '[data-draft="filter"]'
+  renderAll()
+}
+function addHighlight(textArg) {
+  const text = (textArg != null ? textArg : state.drafts.highlight).trim()
+  if (!text) return
+  if (!state.highlights.some((h) => h.toLowerCase() === text.toLowerCase())) state.highlights.push(text)
+  if (textArg == null) state.drafts.highlight = ''
+  focusAfterRender = '[data-draft="highlight"]'
+  renderAll()
+}
+function stepFind(delta) {
+  const total = findStatsTotal()
+  if (!total) return
+  state.findIndex = ((state.findIndex + delta) % total + total) % total
+  renderAll(true)
+}
+function quickAction(kind) {
+  let text = state.drafts.quick.trim()
+  if (!text) { focusAfterRender = '[data-draft="quick"]'; renderAll(); return }
+  if (kind === 'filter') {
+    let mode = 'include'
+    if (text.startsWith('-') && text.length > 1) { mode = 'exclude'; text = text.slice(1).trim() }
+    if (text && !state.filters.some((f) => f.mode === mode && f.text === text)) {
+      state.filters.push({ id: nextFilterId++, mode, text })
+    }
+  } else if (kind === 'highlight') {
+    addHighlight(text)
+  } else if (kind === 'find') {
+    state.findQuery = text
+    state.findIndex = 0
+    state.drafts.quick = ''
+    focusAfterRender = '[data-draft="quick"]'
+    renderAll(true)
+    return
+  }
+  state.drafts.quick = ''
+  focusAfterRender = '[data-draft="quick"]'
+  renderAll()
+}
+
+function applyAction(action, el) {
+  switch (action) {
+    case 'scheme':
+      state.scheme = el.dataset.scheme
+      renderInfo(); syncTop(); renderAll()
+      break
+    case 'theme-toggle':
+      state.theme = state.theme === 'dark' ? 'light' : 'dark'
+      syncTop()
+      break
+    case 'toggle-panel':
+      state.open = !state.open
+      renderOverlay()
+      break
+    case 'close-panel':
+      state.open = false
+      renderOverlay()
+      break
+    case 'toggle-pin':
+      state.pinned = !state.pinned
+      renderOverlay()
+      break
+    case 'set-tool':
+      state.activeTool = el.dataset.tool
+      renderOverlay()
+      break
+    case 'add-filter':
+      addFilter(el.dataset.mode)
+      break
+    case 'remove-filter':
+      state.filters = state.filters.filter((f) => f.id !== Number(el.dataset.id))
+      renderAll()
+      break
+    case 'toggle-filter':
+      state.filters = state.filters.map((f) => f.id === Number(el.dataset.id) ? { ...f, mode: f.mode === 'include' ? 'exclude' : 'include' } : f)
+      renderAll()
+      break
+    case 'clear-filters':
+      state.filters = []
+      renderAll()
+      break
+    case 'set-match':
+      state.matchMode = el.dataset.mode
+      renderAll()
+      break
+    case 'add-highlight':
+      addHighlight()
+      break
+    case 'remove-highlight':
+      state.highlights = state.highlights.filter((t) => t !== el.dataset.term)
+      renderAll()
+      break
+    case 'clear-highlights':
+      state.highlights = []
+      renderAll()
+      break
+    case 'find-prev':
+      stepFind(-1)
+      break
+    case 'find-next':
+      stepFind(1)
+      break
+    case 'clear-find':
+      state.findQuery = ''
+      state.findIndex = 0
+      focusAfterRender = '[data-draft="find"], [data-draft="quick"]'
+      renderAll()
+      break
+    case 'refresh-files':
+      if (state.refreshing) break
+      state.refreshing = true
+      renderOverlay()
+      setTimeout(() => { state.refreshing = false; renderOverlay() }, 700)
+      break
+    case 'reset-all':
+      state.filters = []; state.highlights = []; state.findQuery = ''; state.findIndex = 0
+      renderAll()
+      break
+    case 'quick-filter':
+      quickAction('filter')
+      break
+    case 'quick-highlight':
+      quickAction('highlight')
+      break
+    case 'quick-find':
+      quickAction('find')
+      break
+    case 'fill-quick':
+      state.drafts.quick = el.dataset.text
+      focusAfterRender = '[data-draft="quick"]'
+      renderOverlay()
+      break
+  }
+}
+
+/* ── 顶层同步 ─────────────────────────────────────────── */
+function syncTop() {
+  document.getElementById('stage').dataset.theme = state.theme
+  document.getElementById('themeBtn').textContent = state.theme === 'dark' ? '切换浅色' : '切换深色'
+  document.querySelectorAll('.pg-seg [data-action="scheme"]').forEach((b) => {
+    b.classList.toggle('on', b.dataset.scheme === state.scheme)
+  })
+  const cur = state.files.find((f) => f.name === state.selectedFile)
+  document.getElementById('fileName').textContent = cur ? cur.name : state.selectedFile
+}
+
+/* ── 事件 ─────────────────────────────────────────────── */
+document.addEventListener('click', (e) => {
+  const el = e.target.closest('[data-action]')
+  if (!el) return
+  applyAction(el.dataset.action, el)
+})
+
+document.addEventListener('input', (e) => {
+  const t = e.target
+  if (t.dataset.draft === 'filter') state.drafts.filter = t.value
+  else if (t.dataset.draft === 'highlight') state.drafts.highlight = t.value
+  else if (t.dataset.draft === 'quick') state.drafts.quick = t.value
+  else if (t.dataset.draft === 'date') state.dateFilter = t.value
+  else if (t.dataset.draft === 'find') {
+    state.findQuery = t.value
+    state.findIndex = 0
+    renderLogs(false)
+    if (state.scheme === '3') updatePreviewOnly()
+  }
+})
+
+function updatePreviewOnly() {
+  /* 方案 3：查找输入时仅刷新右侧预览，避免左侧输入框失焦 */
+  const rows = visibleLogs()
+  const hidden = LOGS.length - rows.length
+  const total = findStatsTotal()
+  const bar = document.querySelector('.s3-bar')
+  if (!bar) return
+  const pct = Math.round((rows.length / LOGS.length) * 100)
+  bar.querySelector('.kept').style.width = pct + '%'
+  bar.querySelector('.hidden').style.width = (100 - pct) + '%'
+  const stat = document.querySelector('.s3-preview-hd .stat')
+  if (stat) stat.innerHTML = `保留 <b>${rows.length}</b> 行 · 隐藏 <b>${hidden}</b> 行`
+  const mk = makeMarker()
+  const box = document.querySelector('.s3-preview')
+  if (box) {
+    box.innerHTML = rows.length
+      ? rows.slice(0, 4).map((l) => `<div class="pl lvl-${l.level.toLowerCase()}"><span class="n">${l.no}</span><span class="lv">${l.level}</span><span class="t">${markWith(l.text, mk, total)}</span></div>`).join('')
+        + (rows.length > 4 ? `<div class="more">… 其余 ${rows.length - 4} 行已同步显示在左侧日志区</div>` : '')
+      : '<div class="s3-empty">当前条件没有命中任何日志行</div>'
+  }
+}
+
+document.addEventListener('keydown', (e) => {
+  const t = e.target
+  if (!t.dataset) return
+  if (e.key === 'Enter') {
+    if (t.dataset.draft === 'filter') { e.preventDefault(); addFilter() }
+    else if (t.dataset.draft === 'highlight') { e.preventDefault(); addHighlight() }
+    else if (t.dataset.draft === 'quick') { e.preventDefault(); quickAction('filter') }
+    else if (t.dataset.draft === 'find') { e.preventDefault(); stepFind(e.shiftKey ? -1 : 1) }
+  }
+  if (e.key === 'Escape' && t.dataset.draft === 'find') {
+    e.preventDefault()
+    state.findQuery = ''
+    state.findIndex = 0
+    focusAfterRender = '[data-draft="find"]'
+    renderAll()
+  }
+})
+
+document.addEventListener('change', (e) => {
+  const t = e.target
+  if (t.dataset.change === 'hide-sql') {
+    state.hideSql = t.checked
+    renderAll()
+  } else if (t.dataset.change === 'file') {
+    state.selectedFile = t.value
+    syncTop()
+    renderOverlay()
+  }
+})
+
+/* ── 初始化 ───────────────────────────────────────────── */
+syncTop()
+renderInfo()
+renderAll()
+</script>
+</body>
+</html>

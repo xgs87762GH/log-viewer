@@ -17,28 +17,25 @@
           <i class="ui-dot ui-dot--warn" aria-hidden="true" /> 有更新 v{{ update.latest }}
         </button>
       </div>
-    </header>
-
-    <div class="body">
-      <NavViewSwitch :collapsed="nav.navL1Collapsed" />
-    </div>
-
-    <footer class="ft">
       <el-tooltip
         :content="nav.navL1Collapsed ? '展开一级导航' : '缩小一级导航'"
-        placement="right"
+        placement="bottom"
         :show-after="400"
       >
         <button
           type="button"
-          class="ui-icon-btn"
+          class="ui-icon-btn hd-toggle"
           :aria-label="nav.navL1Collapsed ? '展开一级导航' : '缩小一级导航'"
           @click="nav.toggleNavL1()"
         >
           <el-icon><DArrowRight v-if="nav.navL1Collapsed" /><DArrowLeft v-else /></el-icon>
         </button>
       </el-tooltip>
-    </footer>
+    </header>
+
+    <div class="body">
+      <NavViewSwitch :collapsed="nav.navL1Collapsed" />
+    </div>
   </aside>
 </template>
 
@@ -100,8 +97,9 @@ onBeforeUnmount(() => {
   position: relative;
   display: flex;
   align-items: center;
-  gap: 10px;
-  padding: 14px 12px;
+  gap: 8px;
+  height: 62px;
+  padding: 0 12px;
   border-bottom: 1px solid var(--bd);
   min-height: 62px;
 }
@@ -130,8 +128,8 @@ onBeforeUnmount(() => {
 .logo i { display: block; width: 100%; height: 2px; border-radius: 2px; background: rgba(255,255,255,.94) }
 .logo i:nth-child(2) { width: 72% }
 .logo i:nth-child(3) { width: 48% }
-.brand { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; min-width: 0 }
-.title { font-weight: 750; font-size: 14px; letter-spacing: .01em; color: var(--t1); white-space: nowrap }
+.brand { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; min-width: 0; flex: 1; overflow: hidden }
+.title { font-weight: 750; font-size: 14px; letter-spacing: .01em; color: var(--t1); white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
 .ver {
   align-self: flex-start;
   padding: 1px 7px;
@@ -156,16 +154,9 @@ onBeforeUnmount(() => {
 .upd:hover { box-shadow: 0 0 0 2px var(--warn-bg) }
 .upd:focus-visible { outline: 2px solid var(--ac); outline-offset: 2px }
 .upd .ui-dot { width: 5px; height: 5px; box-shadow: none }
-.nav-primary.collapsed .hd { justify-content: center; padding-left: 0; padding-right: 0 }
+/* 折叠按钮移到头部右侧，与二级栏头部按钮同高（28×28） */
+.hd-toggle { width: 28px; height: 28px; font-size: 12px; flex-shrink: 0 }
+.nav-primary.collapsed .hd { justify-content: center; gap: 2px; padding-left: 0; padding-right: 0 }
 
 .body { flex: 1; min-height: 0; overflow: auto; padding: 10px 0 }
-
-.ft {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 6px;
-  padding: 10px 8px;
-  border-top: 1px solid var(--bd);
-}
 </style>

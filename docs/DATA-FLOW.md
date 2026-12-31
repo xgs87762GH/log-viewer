@@ -39,22 +39,20 @@ flowchart TD
 - 未命中时 `trackInflight` 让同键并发只发一次请求，`attachInflight` 让每个调用方独立脱离（全部脱离才中止底层请求）；超时按 `tailMB` 放大（每 MB 约 3 秒，至少 45 秒，最长 10 分钟）。
 - 请求 `GET /api/proxy?url=&tail=`（MRO 直链额外带 `noauth=1`，不附加 LogIndex 凭据），`tailBytes` 来自设置的 `tailMB`（默认 10MB，不设上限）。
 
-**3. 后端代理**：`server.py` 加 Basic Auth 与 `Range: bytes=-N`；上游支持 Range 时按 64KB 分块流式转发，并回传 `X-Total-Size`、`X-Truncated`；不支持时整段读入后裁尾。目录探测超时 8 秒、带尾包 30/90 秒、整文件下载 300 秒。
+**3. 后端代理**：`server.py` 加 Basic Auth 与 `Range: bytes=-N`；上游支持 Range 时按 64KB 分块流式转发，并回传 `X-Total-Size`、`X-Truncated`；上游忽略 Range 返回全量 200 时用环形缓冲只保留尾部 `tail_bytes`。响应统一加 `Cache-Control: no-store`。目录探测超时 8 秒、带尾包 30/90 秒、整文件下载 300 秒。
 
 代理层带一个**可选的磁盘缓存**（`logcache.py` + `config/cache.json`）：
 
-- 只缓存**归档文件**（文件名匹配 `_YYYY-MM-DD_N.log`）的尾部请求，key 为 `host|app|file|tail`；
-- 未命中时边转发边把数据块收集到内存，结束后写 `data/logcache/{host}/{app}/{file}.{key摘要}.tail{N}`（摘要防止截断 / 字符替换后的 key 碰撞）；先写独立 `.part` 再原子替换，失败只记日志、不影响本次响应；
-- 命中时直接读本地文件返回，并带上首次记录的 `Content-Type` / `X-Total-Size` / `X-Truncated`，响应头 `X-Cache: hit`；
-- 按字节总量 LRU：超过 `maxGB` 时按 `last_access` 升序删除到 90% 水位；单文件超过 `maxFileMB` 不进缓存；启动时按 `ttlDays` 清理一次过期条目；
+- 只缓存**归档文件**（文件名匹配 `_YYYY-MM-DD_N.log`）的尾部请求，key 为 `host|app|file`，一个文件只存一份；
+- 未命中时边转发边把数据块收集到内存，结束后写 `data/logcache/{host}/{app}/{file}.{key摘要}.cache`（摘要防止截断 / 字符替换后的 key 碰撞）；先写独立 `.part` 再原子替换，失败不影响本次响应；写入前比较已有缓存大小，只升不降（并发下比较与替换同锁完成）；
+- 命中时按本次请求的 `tail` 从缓存末尾截取返回（不删减磁盘文件），响应头带缓存记录的总量与 `X-Cache: hit`；
+- 单文件上限峰值记在 `maxFileMB`（随「尾部下载」只升不降）；按字节总量 LRU：超过 `maxGB` 时按 `last_access` 升序删除到 90% 水位；启动时按 `ttlDays` 清理一次过期条目；旧版按 tail 分份的 `.tail*` 缓存首次启动时一次性清空；
 - 按 host/app 前缀查询会对 SQLite `LIKE` 通配符（`%` / `_`）做转义并声明 `ESCAPE`；
-- **不缓存活跃文件**（持续增长，命中必然过期），也不做预取或定时刷新——只由用户的实际请求触发。
+- **不缓存活跃文件**（前端带 `active=1`，持续增长必然过期），也不做预取或定时刷新——只由用户的实际请求触发。
 
-前端通过 `GET /api/cache/status?host=&app=` 读取某服务下已缓存的文件与全局用量（同一服务 30 秒内去重），在文件下拉标记「本地」并显示 `本地 N · X MB`；该接口只读本地 SQLite，不触达上游。
+前端通过 `GET /api/cache/status?host=&app=` 读取某服务下已缓存的文件与全局用量（同一服务 30 秒内去重），在文件下拉标记 `50M/300M`（已缓存片段 / 文件总大小）或 `本地`（整份），并在底部显示「本地命中 N 个 · 共 X」；该接口只读本地 SQLite，不触达上游。设置 → 行为「本地缓存」可修改总上限 / 过期天数（`POST /api/cache/config`，仅白名单 IP）或清空全部缓存（`POST /api/cache/clear`）。其余响应（目录、活跃文件、整文件下载）**不缓存**；只有带 hash 的 `/assets/` 强缓存 7 天，`index.html` 为 `no-cache`。
 
-其余响应（目录、活跃文件、整文件下载）**不缓存**；只有带 hash 的 `/assets/` 强缓存 7 天，`index.html` 为 `no-cache`。
-
-**4. 解析与写入内存**：读 `res.text()`；`X-Truncated=true` 时丢掉第一行残片；不限制行数（`maxLines` 恒为 0，`takeLastLines()` 仅保留兼容路径，实际行数由 `tailMB` 决定）。组装 `{ lines, size, downloadedBytes, truncated, lineCapped, filename, maxLines, tailMB, fromCache }` 后写入内存 LRU（12 条 / 60 秒），再由 `releaseResponse()` 释放响应资源。响应头里的 `ETag` / `Last-Modified` 只记入缓存 meta，**当前未用于条件请求**（代理也未转发上游这两个头）。
+**4. 解析与写入内存**：用 `readTextWithProgress()` 从 `res.body` 流式读取并回调下载进度（百分比 / 速度，读完进入解析、渲染阶段）；`X-Truncated=true` 时丢掉第一行残片；不限制行数（`maxLines` 恒为 0，`takeLastLines()` 仅保留兼容路径，实际行数由 `tailMB` 决定）。组装 `{ lines, size, downloadedBytes, truncated, lineCapped, filename, maxLines, tailMB, fromCache }` 后写入内存 LRU（12 条 / 60 秒），再由 `releaseResponse()` 释放响应资源。响应头里的 `ETag` / `Last-Modified` 只记入缓存 meta，**当前未用于条件请求**（代理也未转发上游这两个头）。
 
 **5. 生成视图行**：`rebuildViewRows()` 把 `lines` 与过滤词、折叠集合、换行、列宽交给 `processLogAsync()`。
 

@@ -254,6 +254,13 @@ class Handler(http.server.SimpleHTTPRequestHandler):
             self.handle_access_event()
             return
 
+        if parsed.path == '/api/cache/clear':
+            self.handle_cache_clear()
+            return
+        if parsed.path == '/api/cache/config':
+            self.handle_cache_config()
+            return
+
         if parsed.path == '/api/update/apply':
             self.handle_update_apply()
             return
@@ -321,7 +328,7 @@ class Handler(http.server.SimpleHTTPRequestHandler):
         self.json_ok(result)
 
     def handle_cache_status(self, query):
-        """返回某服务下已缓存的文件与全局用量，供前端在文件列表标记「本地」。"""
+        """返回某服务下已缓存的文件与全局用量，供前端在文件列表标记缓存状态。"""
         params = urllib.parse.parse_qs(query)
         host = (params.get('host', [''])[0] or '').strip()
         app = (params.get('app', [''])[0] or '').strip()
@@ -334,6 +341,48 @@ class Handler(http.server.SimpleHTTPRequestHandler):
             'files': entries,
             'stats': logcache.cache.stats(),
         })
+
+    def handle_cache_clear(self):
+        """清空本机全部日志缓存；只影响缓存，不动配置与访问统计。"""
+        try:
+            result = logcache.cache.clear()
+        except Exception as e:
+            self.json_err(500, '清空缓存失败: {}'.format(e))
+            return
+        print('  Cache: cleared {} entries, freed {:.2f} MB'.format(
+            result.get('removed', 0), result.get('bytes', 0) / float(1024 ** 2)))
+        self.json_ok(result)
+
+    def handle_cache_config(self):
+        """修改缓存总上限 / 过期天数；仅统计白名单 IP 可改，数值夹紧后写回 cache.json。"""
+        if self._require_stats_ip() is None:
+            return
+        body = self._read_body()
+        if body is None:
+            return
+        if not isinstance(body, dict):
+            self.json_err(400, '请求体需为 JSON 对象')
+            return
+        patch = {}
+        for key in ('maxGB', 'ttlDays'):
+            if key in body and body[key] is not None and body[key] != '':
+                try:
+                    patch[key] = float(body[key])
+                except (TypeError, ValueError):
+                    self.json_err(400, '{} 需为数字'.format(key))
+                    return
+        if not patch:
+            self.json_err(400, '缺少可修改的字段（maxGB / ttlDays）')
+            return
+        try:
+            logcache.cache.apply_config(patch)
+        except Exception as e:
+            self.json_err(500, '保存缓存配置失败: {}'.format(e))
+            return
+        cfg = logcache.cache.config
+        print('  Cache: config updated maxGB={} ttlDays={} maxFileMB={}'.format(
+            cfg.get('maxGB'), cfg.get('ttlDays'), cfg.get('maxFileMB')))
+        self.json_ok({'stats': logcache.cache.stats()})
 
     # ── health / self-update ──────────────────────────────
 
@@ -386,30 +435,46 @@ class Handler(http.server.SimpleHTTPRequestHandler):
             return
         self.json_ok({'ok': True, 'state': updater.get_status(root=HERE)}, status=202)
 
-    def _send_cached(self, hit):
-        """命中缓存时按原语义分块流式返回；读取失败返回 False，让调用方回源。"""
+    def _send_cached(self, hit, tail_bytes=None):
+        """命中缓存时按原语义分块流式返回；tail_bytes 指定时只发最后 N 字节。
+
+        读取失败返回 False，让调用方回源；客户端中途断开时静默结束。
+        """
         try:
             f = open(hit['path'], 'rb')
             size = os.path.getsize(hit['path'])
         except OSError:
             return False
+        headers_sent = False
         try:
+            # 只存一份：缓存比本次请求的尾部更大时，从末尾截取本次需要的字节数
+            plan = logcache.slice_plan(size, hit.get('total_size') or 0, tail_bytes)
             self.send_response(200)
             self.send_header('Content-Type', hit['content_type'] or 'text/plain; charset=utf-8')
+            self.send_header('Cache-Control', 'no-store')
             self.send_header('Access-Control-Expose-Headers', 'X-Total-Size, X-Truncated, X-Cache')
-            self.send_header('Content-Length', str(size))
-            if hit['total_size']:
-                self.send_header('X-Total-Size', str(hit['total_size']))
-            if hit['truncated']:
+            self.send_header('Content-Length', str(plan['length']))
+            self.send_header('X-Total-Size', str(plan['total']))
+            if plan['truncated']:
                 self.send_header('X-Truncated', 'true')
             self.send_header('X-Cache', 'hit')
             self.end_headers()
-            while True:
-                chunk = f.read(_PROXY_CHUNK)
+            headers_sent = True
+            if plan['offset']:
+                f.seek(plan['offset'])
+            remaining = plan['length']
+            while remaining > 0:
+                chunk = f.read(min(_PROXY_CHUNK, remaining))
                 if not chunk:
                     break
                 self.wfile.write(chunk)
+                remaining -= len(chunk)
             return True
+        except (BrokenPipeError, ConnectionResetError):
+            return True
+        except OSError:
+            # 读取失败：响应头未发出才回源，已发出则只能断开
+            return headers_sent
         finally:
             f.close()
 
@@ -429,19 +494,30 @@ class Handler(http.server.SimpleHTTPRequestHandler):
         user = params.get('user', [DEFAULT_USER])[0]
         passwd = params.get('pass', [DEFAULT_PASS])[0]
         noauth = params.get('noauth', ['0'])[0] in ('1', 'true', 'yes')
+        # 活跃文件（持续写入）由前端标记 active=1：跳过缓存，始终回源
+        skip_cache = params.get('active', ['0'])[0] in ('1', 'true', 'yes')
         tail = params.get('tail', [None])[0]
         tail_bytes = int(tail) if tail and tail.isdigit() else None
 
-        # 只缓存归档文件的尾部请求；活跃文件持续增长，缓存必然过期
-        cache_key = None
+        # 单文件上限跟随「尾部下载」只升不降：tail 变大时抬高峰值
         if tail_bytes and logcache.cache.enabled:
+            try:
+                logcache.cache.note_tail(tail_bytes)
+            except Exception:
+                pass
+
+        # 只缓存归档文件；活跃文件持续增长，缓存必然过期（active=1 时强制回源）
+        cache_key = None
+        if tail_bytes and logcache.cache.enabled and not skip_cache:
             parsed = _parse_log_url(url)
             if parsed and _ARCHIVE_LOG_NAME.search(parsed[2]):
-                cache_key = logcache.cache.key(parsed[0], parsed[1], parsed[2], tail_bytes)
+                cache_key = logcache.cache.key(parsed[0], parsed[1], parsed[2])
                 hit = logcache.cache.lookup(cache_key)
-                if hit and self._send_cached(hit):
+                # 只存一份：缓存够本次 tail 就从本地截取；不够（C < T）回源并在成功后覆盖
+                if hit and hit['size'] >= tail_bytes and self._send_cached(hit, tail_bytes):
                     return
 
+        headers_sent = False
         try:
             req = urllib.request.Request(url)
             if user and not noauth:
@@ -457,7 +533,6 @@ class Handler(http.server.SimpleHTTPRequestHandler):
             else:
                 timeout = 8
             with _LOGINDEX_OPENER.open(req, timeout=timeout) as resp:
-                status_code = resp.status
                 ct = resp.headers.get('Content-Type', 'text/plain; charset=utf-8')
                 content_range = resp.headers.get('Content-Range', '')
 
@@ -503,6 +578,7 @@ class Handler(http.server.SimpleHTTPRequestHandler):
                     total_size = upstream_len if upstream_len is not None else total_read
                     self.send_response(200)
                     self.send_header('Content-Type', ct)
+                    self.send_header('Cache-Control', 'no-store')
                     self.send_header('Access-Control-Expose-Headers', 'X-Total-Size, X-Truncated')
                     self.send_header('Content-Length', str(len(data)))
                     if total_size:
@@ -510,6 +586,7 @@ class Handler(http.server.SimpleHTTPRequestHandler):
                     if truncated:
                         self.send_header('X-Truncated', 'true')
                     self.end_headers()
+                    headers_sent = True
                     self.wfile.write(data)
                     if cache_key:
                         logcache.cache.store(cache_key, data, {
@@ -527,6 +604,7 @@ class Handler(http.server.SimpleHTTPRequestHandler):
 
                 self.send_response(200)
                 self.send_header('Content-Type', ct)
+                self.send_header('Cache-Control', 'no-store')
                 self.send_header('Access-Control-Expose-Headers', 'X-Total-Size, X-Truncated')
                 if body_len is not None:
                     self.send_header('Content-Length', str(body_len))
@@ -535,6 +613,7 @@ class Handler(http.server.SimpleHTTPRequestHandler):
                 if truncated:
                     self.send_header('X-Truncated', 'true')
                 self.end_headers()
+                headers_sent = True
 
                 written = 0
                 # 边转发边收集：命中条件满足时顺带落盘，不额外发起下载
@@ -561,15 +640,21 @@ class Handler(http.server.SimpleHTTPRequestHandler):
                 if total_size is not None and body_len is None and written < total_size:
                     pass  # 头已发出，无法再改 X-Truncated；Range 通常带 Content-Length
 
+        except (BrokenPipeError, ConnectionResetError):
+            return
         except urllib.error.HTTPError as e:
-            self.json_err(e.code, 'LogIndex returned HTTP {}'.format(e.code))
+            if not headers_sent:
+                self.json_err(e.code, 'LogIndex returned HTTP {}'.format(e.code))
         except urllib.error.URLError as e:
-            self.json_err(
-                502,
-                '无法直连 LogIndex（已绕过系统代理）: {}'.format(e.reason),
-            )
+            if not headers_sent:
+                self.json_err(
+                    502,
+                    '无法直连 LogIndex（已绕过系统代理）: {}'.format(e.reason),
+                )
         except Exception as e:
-            self.json_err(502, str(e))
+            # 响应头已发出后无法再回 JSON 错误体，直接断开让客户端按 Content-Length 识别中断
+            if not headers_sent:
+                self.json_err(502, str(e))
 
     def handle_download(self, query):
         """整文件下载：带 Basic 凭据直连 LogIndex，按块流式转发为附件。
@@ -762,6 +847,12 @@ if __name__ == '__main__':
     SERVER_PORT = args.port
 
     access_store.purge_old()
+    # 布局升级（按 tail 分多份 → 按文件单份）时一次性清空旧缓存，只做一次
+    try:
+        if logcache.cache.ensure_layout():
+            print('  Cache: cleared legacy cache (layout v{})'.format(logcache.LAYOUT_VERSION))
+    except Exception:
+        pass
     # 缓存过期清理只在启动时做一次，不进入请求路径
     try:
         expired = logcache.cache.purge_expired()

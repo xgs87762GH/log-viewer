@@ -30,7 +30,7 @@
     <div class="field">
       <div class="field-label">
         <span>尾部下载</span>
-        <small>每次请求文件末尾的大小（不设上限，按文件大小填写即可）；行数不再限制，由该值决定</small>
+        <small>每次请求文件末尾的大小（不设上限，按文件大小填写即可）；行数不再限制，由该值决定。调大尾部会同步放宽本地缓存单文件上限，调小不会缩小已缓存文件</small>
       </div>
       <el-input-number
         v-model="draft.behavior.tailMB"
@@ -45,6 +45,8 @@
       <el-icon><WarningFilled /></el-icon>
       尾部超过 {{ LOG_HEAVY_HINT.tailMB }} MB 时，拉取与渲染会明显变慢，请确认网络与内存。
     </p>
+
+    <SettingsCacheBlock />
 
     <p class="group-label">上下文弹窗</p>
     <div class="field">
@@ -91,6 +93,7 @@ import { computed } from 'vue'
 import { InfoFilled, WarningFilled } from '@element-plus/icons-vue'
 import { CONTEXT_LIMITS } from '../../constants/logContextConfig'
 import { LOG_LIMITS, LOG_HEAVY_HINT } from '../../constants/logLimits'
+import SettingsCacheBlock from './SettingsCacheBlock.vue'
 
 const props = defineProps({
   draft: { type: Object, required: true },

@@ -103,11 +103,13 @@
         :files-loading="filesLoading"
         :cached-files="cachedFiles"
         :cache-stats="cacheStats"
+        :cacheTailMB="statusTailMB"
         :index-hint="indexHint"
         :rule-hint="ruleHint"
         :result-count="filteredRowCount"
         @change-file="onFileChange"
         @refresh-files="refreshFileList"
+        @open-cache="openCacheSettings"
         @step="goToFind"
       />
 
@@ -122,10 +124,20 @@
         @scroll="onScroll"
       >
         <div v-if="loading" class="loading-panel">
-          <span class="loading-chip">
-            <el-icon class="is-loading" :size="18"><Loading /></el-icon>
-            <span>加载中…</span>
-          </span>
+          <div class="loading-card" role="status" aria-live="polite">
+            <div class="loading-main">{{ progressView.main }}</div>
+            <div
+              class="loading-bar"
+              :class="{ 'is-indeterminate': progressView.indeterminate }"
+              role="progressbar"
+              :aria-valuemin="0"
+              :aria-valuemax="100"
+              :aria-valuenow="progressView.indeterminate ? undefined : progressView.percent"
+            >
+              <span class="loading-bar-fill" :style="{ width: progressView.percent + '%' }" />
+            </div>
+            <div v-if="progressView.sub" class="loading-sub">{{ progressView.sub }}</div>
+          </div>
         </div>
         <div v-else-if="error" class="empty-panel">
           <div class="ui-empty">
@@ -221,7 +233,7 @@
         <span v-if="tools.activeFindQuery.value" class="ui-chip ui-chip--accent ui-find-chip" @click="tools.openDrawer()">
           查找 <b>{{ tools.matches.value.length ? tools.findIndex.value + 1 : 0 }}/{{ tools.matches.value.length }}</b>
         </span>
-        <span class="ui-chip"><b>{{ fmtSize(downloadedBytes) }}</b> / {{ statusTailMB }}MB</span>
+        <span class="ui-chip" title="本次已下载大小 / 尾部下载上限"><b>{{ fmtSize(downloadedBytes) }}</b> / {{ statusTailMB }}MB</span>
         <span class="ui-chip">文件 {{ fmtSize(size) }}</span>
         <span class="status-time"><el-icon><Clock /></el-icon> {{ updateTime }}</span>
         <LogScrollNav
@@ -271,8 +283,9 @@ import { isAtTop, isAtBottom } from '../../utils/logScrollState'
 import { lastLineTime } from '../../utils/logTime'
 import { copyToClipboard } from '../../utils/clipboard'
 import { formatBytes } from '../../utils/format'
+import { createSpeedMeter, describeProgress } from '../../utils/streamProgress'
 import { useLogCache } from '../../composables/useLogCache'
-import { Loading, Refresh, DocumentCopy, Document, Clock, Search, Lock } from '@element-plus/icons-vue'
+import { Refresh, DocumentCopy, Document, Clock, Search, Lock } from '@element-plus/icons-vue'
 import LogToolsDrawer from './LogToolsDrawer.vue'
 import LogFoldBar from './LogFoldBar.vue'
 import LogContextDialog from './LogContextDialog.vue'
@@ -339,6 +352,45 @@ const baseRowH = ref(22)
 
 const loading = ref(false)
 const error = ref('')
+/**
+ * 下载/加载进度：{ phase: 'download'|'parse'|'render', received, total, speed }。
+ * 只在 loading 期间有值；下载中按约 100ms 节流刷新，避免大文件每块都触发重渲染。
+ */
+const progress = ref(null)
+let speedMeter = null
+let progressAt = 0
+const progressView = computed(() => describeProgress(progress.value))
+
+/** 重置进度状态（每次加载开始/结束、切换文件时调用） */
+function resetProgress() {
+  progress.value = null
+  speedMeter = null
+  progressAt = 0
+}
+
+/** 接收 useLogs 的下载进度回调，并按节流更新界面状态 */
+function onLoadProgress(p) {
+  if (!p) return
+  const now = Date.now()
+  if (p.phase === 'download') {
+    if (!speedMeter) speedMeter = createSpeedMeter()
+    const speed = speedMeter.update(p.received)
+    // 总量未知时也要节流；到达末尾（received >= total）立即刷新
+    const atEnd = p.total > 0 && p.received >= p.total
+    if (now - progressAt < 100 && !atEnd) return
+    progressAt = now
+    progress.value = { phase: 'download', received: p.received, total: p.total || 0, speed }
+    return
+  }
+  // 解析 / 渲染阶段：保留已下载量，不再显示速度
+  progressAt = now
+  progress.value = {
+    phase: p.phase,
+    received: p.received || progress.value?.received || 0,
+    total: p.total || progress.value?.total || 0,
+    speed: 0,
+  }
+}
 // 用 shallowRef 保存原始数组：lines 只整体替换、不在原地增删，
 // 避免 ref 深响应式把数组包成 Proxy，导致 postMessage(structuredClone) 抛 DataCloneError
 const lines = shallowRef([])
@@ -677,12 +729,17 @@ const logKey = computed(() => {
   if (nav.currentMro) return `${nav.env}|mro|${nav.currentMro.url}`
   return `${nav.env}|${nav.selectedIdx}|${nav.currentHost}|${nav.selectedLevel}`
 })
-// 含主机：换服务或换实例时都清空日期筛选，避免另一台没有该日归档导致列表为空
-const serviceKey = computed(() =>
+// 环境 / 服务 / MRO 维度（不含主机）：换服务或换环境仍清空日期筛选
+const scopeKey = computed(() =>
   nav.currentMro
     ? `${nav.env}|mro|${nav.currentMro.url}`
-    : `${nav.env}|${nav.selectedIdx}|${nav.currentHost}`,
+    : `${nav.env}|${nav.selectedIdx}`,
 )
+/**
+ * 同一服务内切换实例时保留的日期：列表加载后由 applyFileList 消费。
+ * 有该日期归档 → 选该日期最新一份；没有 → 清空日期恢复默认。
+ */
+let keepDateOnHostSwitch = ''
 
 function onScroll() {
   if (scrollRaf) return
@@ -819,9 +876,15 @@ async function ensureFileList({ force = false, keepSelection = false, hydrate = 
 
 function applyFileList(files, keepSelection) {
   logFiles.value = files
-  // 文件列表变化后同步一次本地缓存状态（30s 内去重），只标记与当前尾部大小匹配的条目
+  // 文件列表变化后同步一次本地缓存状态（30s 内去重），一个文件一条记录不再按尾部大小过滤
   const svc = nav.currentService
-  if (svc) void cacheState.refresh(nav.currentHost, svc.app, settings.getFetchLimits().tailBytes)
+  if (svc) void cacheState.refresh(nav.currentHost, svc.app)
+  // 切换实例后保留的日期：新实例有该日期归档 → 选该日期最新一份；没有 → 清空日期恢复默认
+  if (keepDateOnHostSwitch) {
+    const keep = keepDateOnHostSwitch
+    keepDateOnHostSwitch = ''
+    if (!filterLogFilesByDate(files, keep).length) dateFilter.value = ''
+  }
   const prev = selectedFile.value
   const prefer = nav.routeFile
   if (prefer && files.some((f) => f.name === prefer)) {
@@ -862,6 +925,11 @@ function onFileChange(name) {
   loadLog({ skipList: true, force: true })
 }
 
+/** 历史栏底部缓存 chip 点击：跳到设置 → 行为（本地缓存块） */
+function openCacheSettings() {
+  nav.openSettingsSection('behavior')
+}
+
 function applyLogData(data) {
   lines.value = data.lines
   size.value = data.size
@@ -873,6 +941,23 @@ function applyLogData(data) {
   totalLines.value = data.totalLines || data.lines.length
   displayLines.value = data.displayLines || data.lines.length
   updateTime.value = new Date().toLocaleTimeString()
+}
+
+/**
+ * 日志加载完成：本次可能刚把归档文件写入服务端缓存，
+ * 强制刷新一次缓存状态，让文件列表的「2M/200M」「本地」标签立即出现。
+ * 服务端是流式转发完正文后才落盘缓存，因此稍等片刻再刷新，避免抢在写盘前拿到旧列表。
+ */
+const CACHE_REFRESH_DELAY_MS = 350
+function refreshCacheAfterLoad(data) {
+  if (!data || data.fromCache) return
+  const svc = nav.currentService
+  if (!svc) return
+  const host = nav.currentHost
+  const app = svc.app
+  setTimeout(() => {
+    void cacheState.refresh(host, app, { force: true })
+  }, CACHE_REFRESH_DELAY_MS)
 }
 
 /**
@@ -894,6 +979,9 @@ async function loadLog({ skipList = false, force = false } = {}) {
 
   loading.value = true
   error.value = ''
+  // 初始为「下载中」不确定进度，收到首个数据块后立即刷新
+  resetProgress()
+  progress.value = { phase: 'download', received: 0, total: 0, speed: 0 }
 
   if (mro) {
     resetViewData()
@@ -904,9 +992,14 @@ async function loadLog({ skipList = false, force = false } = {}) {
       const data = await logs.fetchMroLog(nav.env, mro, {
         force,
         signal: controller.signal,
+        onProgress: onLoadProgress,
       })
       if (seq !== loadSeq) return
       applyLogData(data)
+      // 下载完成：进入本地渲染阶段（Worker 过滤/折叠）
+      onLoadProgress({ phase: 'render' })
+      await nextTick()
+      await rebuildViewRows()
     } catch (e) {
       if (seq !== loadSeq) return
       if (logs.isAbortError?.(e) || e?.name === 'AbortError') return
@@ -915,12 +1008,12 @@ async function loadLog({ skipList = false, force = false } = {}) {
     } finally {
       if (seq === loadSeq) {
         loading.value = false
+        resetProgress()
         loadAbort = null
       }
     }
     if (seq !== loadSeq) return
     await nextTick()
-    await rebuildViewRows()
     measureViewport()
     scrollToEnd(true)
     return
@@ -951,6 +1044,7 @@ async function loadLog({ skipList = false, force = false } = {}) {
   // 目录探测失败且没有本地索引：不再发起必然超时的正文请求，直接给出可诊断的原因
   if (!hasIndex && discoverFailed) {
     loading.value = false
+    resetProgress()
     error.value = '无法连接日志索引服务，请检查网络、baseUrl 或代理设置后重试'
     resetViewData()
     logFiles.value = []
@@ -960,6 +1054,7 @@ async function loadLog({ skipList = false, force = false } = {}) {
 
   if (hasIndex && Array.isArray(knownLevels) && knownLevels.length === 0) {
     loading.value = false
+    resetProgress()
     error.value = '该应用目录下未发现可用级别日志'
     resetViewData()
     logFiles.value = []
@@ -974,6 +1069,7 @@ async function loadLog({ skipList = false, force = false } = {}) {
     const prefer = FALLBACK_LEVEL_ORDER.find((lv) => knownLevels.includes(lv)) || knownLevels[0]
     if (prefer && prefer !== nav.selectedLevel) {
       loading.value = false
+      resetProgress()
       nav.setLevel(prefer)
       return
     }
@@ -996,13 +1092,19 @@ async function loadLog({ skipList = false, force = false } = {}) {
       force,
       envKey: nav.env,
       signal: controller.signal,
+      onProgress: onLoadProgress,
     })
     if (seq !== loadSeq) return
     applyLogData(data)
+    refreshCacheAfterLoad(data)
     if (data.filename) {
       selectedFile.value = data.filename
       nav.setRouteFile(data.filename)
     }
+    // 下载完成：进入本地渲染阶段（Worker 过滤/折叠）
+    onLoadProgress({ phase: 'render' })
+    await nextTick()
+    await rebuildViewRows()
   } catch (e) {
     if (seq !== loadSeq) return
     if (logs.isAbortError?.(e) || e?.name === 'AbortError') return
@@ -1035,12 +1137,12 @@ async function loadLog({ skipList = false, force = false } = {}) {
   } finally {
     if (seq === loadSeq) {
       loading.value = false
+      resetProgress()
       loadAbort = null
     }
   }
   if (seq !== loadSeq) return
   await nextTick()
-  await rebuildViewRows()
   measureViewport()
   // 加载/切换日志后默认定位到最新一行
   scrollToEnd(true)
@@ -1149,15 +1251,23 @@ function fmtSize(b) {
   return formatBytes(b)
 }
 
+// 切换环境/服务/MRO：清空日期筛选（与原有行为一致）
+watch(scopeKey, () => {
+  dateFilter.value = ''
+  keepDateOnHostSwitch = ''
+})
+
+// 同一服务内切换实例：筛选条件天然保留（模块级单例）；日期先记下，等新实例列表加载后判定
+watch(() => nav.currentHost, (host, prev) => {
+  if (!host || !prev || host === prev || nav.currentMro) return
+  keepDateOnHostSwitch = dateFilter.value
+})
+
 watch(logKey, () => {
   expandedIds.value = new Set()
   selectedFile.value = ''
   logFiles.value = []
   loadLog()
-})
-
-watch(serviceKey, () => {
-  dateFilter.value = ''
 })
 
 watch(
@@ -1420,18 +1530,58 @@ onUnmounted(() => {
   background: color-mix(in srgb, var(--bg, #0f1117) 68%, transparent);
   backdrop-filter: blur(4px);
 }
-.loading-chip {
-  display: inline-flex;
-  align-items: center;
-  gap: 10px;
-  padding: 10px 18px;
-  border-radius: var(--r-pill);
+.loading-card {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 240px;
+  max-width: min(420px, calc(100% - 32px));
+  padding: 14px 18px;
+  border-radius: var(--r);
   border: 1px solid var(--bd);
   background: var(--grad-surface), var(--s1);
   box-shadow: var(--sh-2);
   color: var(--t1);
+}
+.loading-main {
   font-size: 13px;
-  font-weight: 600;
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+}
+.loading-bar {
+  position: relative;
+  height: 6px;
+  border-radius: var(--r-pill);
+  background: color-mix(in srgb, var(--ac) 14%, var(--bd));
+  overflow: hidden;
+}
+.loading-bar-fill {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--ac);
+  transition: width .12s linear;
+}
+/* 总量未知：不确定进度，用斜纹滚动条替代百分比 */
+.loading-bar.is-indeterminate .loading-bar-fill {
+  width: 40%;
+  background: linear-gradient(
+    90deg,
+    transparent,
+    var(--ac) 45%,
+    var(--ac) 55%,
+    transparent
+  );
+  animation: loading-slide 1.1s ease-in-out infinite;
+}
+@keyframes loading-slide {
+  from { transform: translateX(-100%); }
+  to { transform: translateX(280%); }
+}
+.loading-sub {
+  font-size: var(--fs-xs);
+  color: var(--t3);
+  font-variant-numeric: tabular-nums;
 }
 .empty-panel {
   position: absolute;

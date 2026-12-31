@@ -88,23 +88,25 @@ defineExpose({ focus: focusInput })
   display: flex;
   align-items: center;
   flex-wrap: wrap;
-  gap: var(--sp-2);
+  gap: 8px;
   min-width: 0;
 }
+.find-bar .ui-icon-btn { border-radius: 9px }
 .find-box {
-  flex: 1 1 260px;
+  flex: 1 1 100%;
   min-width: 180px;
   display: flex;
   align-items: center;
   gap: var(--sp-2);
-  height: 32px;
-  padding: 0 var(--sp-2) 0 var(--sp-3);
-  border: 1px solid var(--bd);
-  border-radius: var(--r-sm);
-  background: var(--s1);
+  height: 36px;
+  padding: 0 9px 0 12px;
+  border: 1px solid color-mix(in srgb, var(--bd) 85%, transparent);
+  border-radius: 9px;
+  background: var(--s2);
   transition: border-color var(--dur) var(--ease), box-shadow var(--dur) var(--ease);
 }
-.find-box.focused {
+.find-box.focused,
+.find-box:focus-within {
   border-color: var(--ac);
   box-shadow: 0 0 0 3px var(--ring);
 }

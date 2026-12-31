@@ -1,0 +1,892 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>日志中心 · 界面布局微调预览（按现状还原）</title>
+<style>
+  /* ══ 真实主题令牌（frontend/src/styles/global.css 同值） ══ */
+  :root {
+    --bg:#0d1117; --s1:#161b22; --s2:#21262d; --bd:#30363d; --bd2:#484f58;
+    --t1:#e6edf3; --t2:#8b949e; --t3:#6e7681; --ac:#58a6ff; --ac2:#388bfd;
+    --info:#3fb950; --warn:#d29922; --err:#f85149; --dbg:#79c0ff; --trc:#d2a8ff;
+    --info-bg:rgba(63,185,80,.12); --info-bd:rgba(63,185,80,.28);
+    --warn-bg:rgba(210,153,34,.12); --warn-bd:rgba(210,153,34,.28);
+    --err-bg:rgba(248,81,73,.12); --err-bd:rgba(248,81,73,.28);
+    --dbg-bg:rgba(121,192,255,.12); --dbg-bd:rgba(121,192,255,.28);
+    --trc-bg:rgba(210,168,255,.12); --trc-bd:rgba(210,168,255,.28);
+    --r-xs:6px; --r-sm:8px; --r:12px; --r-lg:16px; --r-xl:22px; --r-pill:999px;
+    --sp-1:4px; --sp-2:8px; --sp-3:12px; --sp-4:16px; --sp-5:24px; --sp-6:32px;
+    --dur-fast:.12s; --dur:.2s; --dur-slow:.34s; --ease:cubic-bezier(.2,.8,.25,1);
+    --sh-1:0 1px 2px rgba(0,0,0,.4), 0 4px 14px rgba(0,0,0,.22);
+    --sh-2:0 8px 24px rgba(0,0,0,.34), 0 20px 44px rgba(0,0,0,.2);
+    --hi:rgba(255,255,255,.075);
+    --grad-accent:linear-gradient(135deg, var(--ac), var(--ac2));
+    --grad-surface:linear-gradient(160deg, rgba(255,255,255,.05), rgba(88,166,255,.03));
+    --grad-glow:radial-gradient(1100px 420px at 12% -12%, rgba(88,166,255,.16), transparent 70%);
+    --surf-hover:rgba(88,166,255,.07); --surf-active:rgba(88,166,255,.13); --ring:rgba(88,166,255,.32);
+    --font-ui:-apple-system,BlinkMacSystemFont,'Segoe UI','PingFang SC','Microsoft YaHei',sans-serif;
+    --font-log:Consolas,'Courier New','Microsoft YaHei',monospace;
+    --row-h:22px; --fs-log:13px; --lh-log:1.65;
+    /* 日志主题（暗黑 console） */
+    --log-bg:#111418; --log-fg:#c8cdd5; --log-muted:#6b7280; --log-num:#555b66;
+    --log-info:#3fb950; --log-warn:#d29922; --log-err:#f85149; --log-dbg:#79c0ff; --log-trc:#d2a8ff;
+    --log-warn-bg:rgba(210,153,34,.12); --log-err-bg:rgba(248,81,73,.12); --log-dbg-bg:rgba(121,192,255,.12); --log-trc-bg:rgba(210,168,255,.12);
+    --log-sql-tag:#6aadb3; --log-sql-kw:#7a9fc2; --log-sql-str:#a89070; --log-res:#7a9e80; --log-hl:#f0c000;
+  }
+  body.light {
+    --bg:#f6f8fa; --s1:#ffffff; --s2:#eef1f4; --bd:#d0d7de; --bd2:#afb8c1;
+    --t1:#1f2328; --t2:#656d76; --t3:#8b949e; --ac:#0969da; --ac2:#0550ae;
+    --info:#1a7f37; --warn:#9a6700; --err:#cf222e; --dbg:#0550ae; --trc:#8250df;
+    --surf-hover:rgba(9,105,218,.06); --surf-active:rgba(9,105,218,.12); --ring:rgba(9,105,218,.25);
+    --grad-surface:linear-gradient(160deg, rgba(31,35,40,.03), rgba(9,105,218,.02));
+    --grad-glow:radial-gradient(1100px 420px at 12% -12%, rgba(9,105,218,.08), transparent 70%);
+    --hi:rgba(255,255,255,.7);
+    --sh-1:0 1px 2px rgba(31,35,40,.12), 0 4px 14px rgba(31,35,40,.08);
+    --sh-2:0 8px 24px rgba(31,35,40,.14), 0 20px 44px rgba(31,35,40,.08);
+  }
+  * { box-sizing: border-box }
+  body {
+    margin: 0; padding: 18px 24px 48px; min-height: 100vh;
+    background: var(--bg); color: var(--t1); font: 14px/1.5 var(--font-ui);
+    transition: background .2s, color .2s;
+  }
+  .topbar { display: flex; align-items: center; flex-wrap: wrap; gap: 12px; margin-bottom: 12px }
+  .topbar h1 { margin: 0; font-size: 17px }
+  .topbar .sub { color: var(--t3); font-size: 12px }
+  .grow { flex: 1 }
+  .plans { display: flex; flex-wrap: wrap; gap: 8px }
+  .plans button {
+    display: inline-flex; align-items: center; gap: 6px; height: 32px; padding: 0 13px;
+    border-radius: 999px; border: 1px solid var(--bd); background: var(--s1); color: var(--t2);
+    font: inherit; font-size: 12px; font-weight: 600; cursor: pointer; transition: all .15s;
+  }
+  .plans button:hover { color: var(--t1); border-color: var(--bd2) }
+  .plans button.on { color: var(--ac); border-color: var(--ac); background: var(--surf-active) }
+  .plans button .rec { font-size: 10px; font-weight: 700; padding: 1px 6px; border-radius: 999px; background: color-mix(in srgb, var(--ac) 18%, transparent); color: var(--ac) }
+  .top-btn {
+    height: 32px; padding: 0 12px; border-radius: 999px; border: 1px solid var(--bd);
+    background: var(--s1); color: var(--t2); font: inherit; font-size: 12px; cursor: pointer;
+  }
+  .top-btn:hover { color: var(--ac); border-color: var(--ac) }
+
+  .note {
+    display: grid; grid-template-columns: 1.45fr 1fr; gap: 14px 22px;
+    padding: 12px 16px; margin-bottom: 14px; border: 1px solid var(--bd);
+    border-radius: 12px; background: var(--s1); font-size: 12px; color: var(--t2);
+  }
+  .note h3 { margin: 0 0 4px; font-size: 13px; color: var(--t1) }
+  .note ul { margin: 0; padding-left: 16px; display: flex; flex-direction: column; gap: 3px }
+  .note b { color: var(--t1) }
+  .note .good { color: var(--info) }
+  .note .bad { color: var(--warn) }
+  .note code { font-family: var(--font-log); font-size: 11px; color: var(--dbg); background: color-mix(in srgb, var(--dbg) 10%, transparent); padding: 0 4px; border-radius: 4px }
+  @media (max-width: 900px) { .note { grid-template-columns: 1fr } }
+
+  .mock { display: none }
+  body[data-plan="a"] .mock[data-plan="a"],
+  body[data-plan="b"] .mock[data-plan="b"],
+  body[data-plan="c"] .mock[data-plan="c"] { display: block }
+
+  .stage { overflow-x: auto; padding-bottom: 6px }
+  .shell {
+    position: relative; display: flex; width: 1200px; margin: 0 auto; height: 600px;
+    border: 1px solid var(--bd); overflow: hidden; background: var(--bg);
+    box-shadow: var(--sh-2);
+  }
+
+  /* ══════ 侧栏：按 NavPrimary / NavSecondary 真实样式还原（本次不动） ══════ */
+  .nav-primary {
+    width: 168px; flex-shrink: 0; display: flex; flex-direction: column; min-width: 0;
+    background: var(--grad-glow), var(--s1); border-right: 1px solid var(--bd);
+    box-shadow: 2px 0 18px color-mix(in srgb, var(--ac) 5%, transparent);
+  }
+  .nav-primary.collapsed { width: 64px }
+  .l1-hd { position: relative; display: flex; align-items: center; gap: 10px; padding: 14px 12px; border-bottom: 1px solid var(--bd); min-height: 62px }
+  .l1.collapsed-hd .l1-hd, .nav-primary.collapsed .l1-hd { justify-content: center; padding: 14px 0 }
+  .logo {
+    width: 32px; height: 32px; flex-shrink: 0; padding: 9px 8px; border-radius: 10px;
+    background: var(--grad-accent); box-shadow: 0 4px 14px color-mix(in srgb, var(--ac) 34%, transparent);
+    display: flex; flex-direction: column; justify-content: center; gap: 3px;
+  }
+  .logo i { display: block; width: 100%; height: 2px; border-radius: 2px; background: rgba(255,255,255,.94) }
+  .logo i:nth-child(2) { width: 72% }
+  .logo i:nth-child(3) { width: 48% }
+  .brand { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; min-width: 0 }
+  .brand .title { font-weight: 750; font-size: 14px; letter-spacing: .01em; color: var(--t1); white-space: nowrap }
+  .brand .ver { align-self: flex-start; padding: 1px 7px; font-size: 10px; font-variant-numeric: tabular-nums; color: var(--t3); border: 1px solid var(--bd); border-radius: var(--r-pill) }
+  .nav-primary.collapsed .brand { display: none }
+  .l1-body { flex: 1; min-height: 0; overflow: auto; padding: 10px 0; display: flex; flex-direction: column; gap: 6px }
+  .nav-primary.collapsed .l1-body { padding: 0 6px; align-items: center }
+  .l1-item {
+    position: relative; display: flex; align-items: center; gap: 12px; width: calc(100% - 20px);
+    margin: 0 10px; padding: 11px 12px; border: 1px solid transparent; border-radius: var(--r);
+    background: transparent; color: var(--t2); font: inherit; font-size: 13px; font-weight: 600;
+    cursor: pointer; text-align: left; transition: none;
+  }
+  .l1-item:hover { background-color: var(--surf-hover) }
+  .nav-primary.collapsed .l1-item { width: 40px; height: 40px; margin: 0; padding: 0; justify-content: center }
+  .l1-item.on { color: var(--ac); background-color: color-mix(in srgb, var(--ac) 14%, transparent); border-color: color-mix(in srgb, var(--ac) 26%, transparent); box-shadow: var(--sh-1) }
+  .l1-item::before {
+    content: ''; position: absolute; left: -10px; top: 50%; width: 3px; height: 20px; border-radius: 0 3px 3px 0;
+    background: var(--grad-accent); transform: translateY(-50%) scaleY(0); transition: transform var(--dur) var(--ease);
+  }
+  .l1-item.on::before { transform: translateY(-50%) scaleY(1) }
+  .nav-primary.collapsed .l1-item::before { display: none }
+  .nav-primary.collapsed .l1-item .lb { display: none }
+  .l1-item .ic { width: 18px; height: 18px; flex: none; display: inline-grid; place-items: center }
+  .l1-item .lb { white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
+  .l1-ft { display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 10px 8px; border-top: 1px solid var(--bd) }
+
+  .ui-icon-btn {
+    display: inline-grid; place-items: center; width: 30px; height: 30px; padding: 0;
+    border: 1px solid var(--bd); border-radius: var(--r-sm); background: var(--s2); color: var(--t2);
+    cursor: pointer; font: inherit; font-size: 14px; line-height: 1;
+    transition: color var(--dur) var(--ease), background var(--dur) var(--ease), border-color var(--dur) var(--ease), transform var(--dur) var(--ease);
+  }
+  .ui-icon-btn:hover { color: var(--ac); background: var(--surf-hover); border-color: color-mix(in srgb, var(--ac) 40%, var(--bd)); transform: translateY(-1px) }
+  .ui-icon-btn.on { color: var(--ac); border-color: var(--ac); background: var(--surf-active) }
+  .ui-icon-btn:disabled { opacity: .45; cursor: not-allowed; transform: none }
+
+  /* 二级栏 */
+  .nav-secondary {
+    width: 264px; flex-shrink: 0; display: flex; flex-direction: column; min-width: 0;
+    background: var(--grad-surface), var(--s1); border-right: 1px solid var(--bd);
+    box-shadow: inset -1px 0 0 var(--hi);
+  }
+  .nav-secondary.collapsed { width: 48px }
+  .l2-hd { position: relative; display: flex; align-items: center; gap: 8px; padding: 12px 14px; border-bottom: 1px solid var(--bd); min-height: 62px }
+  .l2-hd::after, .l1-hd::after {
+    content: ''; position: absolute; left: 14px; right: 14px; bottom: -1px; height: 1px;
+    background: linear-gradient(90deg, transparent, var(--hi), transparent);
+  }
+  .l1-hd::after { left: 12px; right: 12px }
+  .nav-secondary.collapsed .l2-hd { justify-content: center; padding: 12px 4px }
+  .ui-eyebrow { font-size: 11px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--t3) }
+  .nav-secondary.collapsed .ui-eyebrow, .nav-secondary.collapsed .hd-count, .nav-secondary.collapsed .l2-body { display: none }
+  .hd-count { margin-left: auto }
+  .hd-toggle { width: 28px; height: 28px; font-size: 12px; flex-shrink: 0 }
+  .l2-body { flex: 1; min-height: 0; display: flex; flex-direction: column; overflow: hidden; padding: 10px 8px 0 }
+
+  /* 二级栏内容（NavEnvModuleTree / NavModuleItem） */
+  .env-row { padding: 0 2px 8px }
+  .env-select {
+    width: 100%; min-height: 30px; display: flex; align-items: center; gap: 6px; padding: 0 10px;
+    border: 1px solid var(--bd); border-radius: var(--r-sm); background: var(--s2); color: var(--t1); font-size: 12px;
+  }
+  .env-select .caret { margin-left: auto; color: var(--t3); font-size: 10px }
+  .search-row {
+    display: flex; align-items: center; gap: 6px; margin: 0 2px 8px; padding: 0 8px; height: 30px;
+    border: 1px solid var(--bd); border-radius: var(--r-sm); background: var(--s2); color: var(--t3);
+  }
+  .search-row input { flex: 1; min-width: 0; border: 0; outline: 0; background: transparent; color: var(--t1); font: inherit; font-size: 12px }
+  .search-row input::placeholder { color: var(--t3) }
+  .search-kbd { flex: none; padding: 0 4px; border: 1px solid var(--bd); border-radius: 3px; font-size: 10px; color: var(--t3); line-height: 15px; background: var(--s1) }
+  .mods-scroll { flex: 1; min-height: 0; overflow-y: auto; padding-bottom: 6px }
+  .group { padding-bottom: 6px }
+  .group-hd { padding: 6px 6px 4px; font-size: 11px; font-weight: 700; letter-spacing: .08em; color: var(--t3) }
+  .mod-item { position: relative; padding: 9px 10px; border-radius: var(--r); border: 1px solid transparent; cursor: pointer; margin-bottom: 4px; transition: all var(--dur) var(--ease) }
+  .mod-item:hover { background: var(--surf-hover) }
+  .mod-item.on { background: linear-gradient(100deg, color-mix(in srgb, var(--ac) 13%, transparent), transparent); border-color: color-mix(in srgb, var(--ac) 24%, var(--bd)); box-shadow: var(--sh-1) }
+  .mod-item.on::before { content: ''; position: absolute; left: 0; top: 50%; width: 3px; height: 22px; border-radius: 0 3px 3px 0; background: var(--grad-accent); transform: translateY(-50%) }
+  .mod-row { display: flex; align-items: center; gap: 6px; min-width: 0 }
+  .mod-row .nm { min-width: 0; font-weight: 650; font-size: 13px; color: var(--t1); line-height: 1.3; overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
+  .fav-btn { margin-left: auto; flex: none; width: 20px; height: 20px; border: 0; border-radius: var(--r-xs); background: transparent; color: var(--t3); font-size: 13px; cursor: pointer; opacity: 0 }
+  .mod-item:hover .fav-btn, .mod-item.on .fav-btn { opacity: 1 }
+  .fav-btn:hover { color: var(--warn) }
+  .mod-sub { display: flex; align-items: center; gap: 6px; margin-top: 3px }
+  .mod-sub .ip { min-width: 0; font-size: 11px; color: var(--t3); font-family: var(--font-log); overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
+  .mod-sub .hint { flex: none; font-size: 10px; color: var(--t3) }
+  .lvs { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 8px }
+  .el-tag { display: inline-flex; align-items: center; height: 20px; padding: 0 7px; border-radius: var(--r-pill); font-size: 11px; font-weight: 600; border: 1px solid transparent; white-space: nowrap }
+  .el-tag--success.el-tag--dark { color: var(--info); background: var(--info-bg); border-color: var(--info-bd) }
+  .el-tag--danger.el-tag--plain { color: var(--err); background: transparent; border-color: var(--err-bd) }
+  .el-tag--success.el-tag--plain { color: var(--info); background: transparent; border-color: var(--info-bd) }
+  .el-tag--warning.el-tag--plain { color: var(--warn); background: transparent; border-color: var(--warn-bd) }
+  .el-tag--info.el-tag--plain { color: var(--dbg); background: transparent; border-color: var(--dbg-bd) }
+  .el-tag--primary.el-tag--plain { color: var(--ac); background: transparent; border-color: color-mix(in srgb, var(--ac) 28%, transparent) }
+
+  .l2-rail { flex: 1; display: none; flex-direction: column; align-items: center; gap: 12px; padding: 16px 0; color: var(--t3); cursor: pointer; user-select: none; transition: color var(--dur) var(--ease) }
+  .nav-secondary.collapsed .l2-rail { display: flex }
+  .l2-rail .rail-icon { width: 32px; height: 32px; display: grid; place-items: center; border-radius: var(--r-sm); border: 1px solid var(--bd); background: var(--s2); color: var(--t2) }
+  .l2-rail:hover { color: var(--ac) }
+  .l2-rail:hover .rail-icon { color: var(--ac); border-color: color-mix(in srgb, var(--ac) 40%, var(--bd)); background: var(--surf-hover); transform: translateY(-1px) }
+  .rail-label { writing-mode: vertical-rl; letter-spacing: .28em; font-size: 11px; font-weight: 600 }
+  .rail-count { font-size: 10px; font-weight: 700; font-variant-numeric: tabular-nums; padding: 2px 6px; border-radius: var(--r-pill); background: var(--s2); border: 1px solid var(--bd) }
+
+  /* ══════ 主区（LogViewer） ══════ */
+  .viewer { flex: 1; display: flex; flex-direction: column; min-width: 0; min-height: 0; overflow: hidden }
+  .toolbar {
+    display: flex; align-items: center; gap: var(--sp-3); flex-wrap: wrap; padding: 10px 14px;
+    border-bottom: 1px solid var(--bd); background: var(--grad-surface), var(--s1); flex-shrink: 0;
+  }
+  .tb-path {
+    display: flex; align-items: center; gap: 6px; flex: 1 1 200px; min-width: 160px;
+    font-family: var(--font-log); font-size: 12px; color: var(--t3); overflow: hidden; white-space: nowrap;
+  }
+  .path-env { color: var(--ac); font-weight: 700; flex-shrink: 0 }
+  .path-sep { color: var(--bd2); flex-shrink: 0 }
+  .path-mod { color: var(--t2); font-weight: 600; overflow: hidden; text-overflow: ellipsis }
+  .path-file { color: var(--t1); font-weight: 600; overflow: hidden; text-overflow: ellipsis }
+  .tb-tools {
+    display: inline-flex; align-items: center; gap: var(--sp-2); height: 28px; padding: 0 var(--sp-3);
+    border: 1px solid var(--bd); border-radius: var(--r-sm); background: var(--s2); color: var(--t2);
+    font-family: var(--font-ui); font-size: 12px; font-weight: 600; white-space: nowrap; cursor: pointer;
+    transition: color var(--dur) var(--ease), border-color var(--dur) var(--ease), background var(--dur) var(--ease);
+  }
+  .tb-tools:hover { color: var(--t1); border-color: color-mix(in srgb, var(--ac) 42%, var(--bd)) }
+  .tb-tools.on { color: var(--ac); border-color: var(--ac); background: var(--surf-active) }
+  .tb-badge { min-width: 18px; padding: 0 5px; border-radius: var(--r-pill); background: var(--ac); color: var(--bg); font-size: 11px; line-height: 18px; text-align: center; font-variant-numeric: tabular-nums }
+  .tb-pin { color: var(--t3) }
+  .ui-toolbar-group {
+    display: flex; align-items: center; gap: var(--sp-2); padding: 3px; border-radius: var(--r);
+    background: color-mix(in srgb, var(--s2) 55%, transparent); border: 1px solid var(--bd);
+  }
+  .tb-actions { flex-shrink: 0 }
+  .ui-divider-v { width: 1px; height: 20px; background: var(--bd); flex-shrink: 0; margin: 0 2px }
+  .el-button {
+    display: inline-flex; align-items: center; justify-content: center; gap: 4px; height: 24px; padding: 0 10px;
+    border-radius: var(--r-sm); border: 1px solid var(--bd); background: var(--s1); color: var(--t2);
+    font: inherit; font-size: 12px; font-weight: 600; cursor: pointer; line-height: 1; white-space: nowrap;
+    transition: transform var(--dur) var(--ease), box-shadow var(--dur) var(--ease), background var(--dur) var(--ease);
+  }
+  .el-button:hover { transform: translateY(-1px); box-shadow: var(--sh-1) }
+  .el-button.icon-only { width: 24px; padding: 0 }
+  .el-button--primary:not(.is-plain):not(.is-disabled) {
+    background: var(--grad-accent); border-color: transparent; color: #fff;
+    box-shadow: 0 4px 14px color-mix(in srgb, var(--ac) 28%, transparent);
+  }
+  .el-button--primary:not(.is-plain):not(.is-disabled):hover { box-shadow: 0 6px 20px color-mix(in srgb, var(--ac) 38%, transparent) }
+
+  .log-region { position: relative; flex: 1; min-height: 0; display: flex; flex-direction: column; overflow: hidden }
+  .log-wrap { flex: 1; overflow: auto; position: relative; background: var(--log-bg); color: var(--log-fg) }
+  .ln {
+    display: flex; min-height: var(--row-h, 22px); line-height: var(--lh-log); overflow: hidden;
+    font-size: var(--fs-log); font-family: var(--font-log); color: var(--log-fg);
+    border-left: 3px solid transparent; width: 100%; padding: 0;
+  }
+  .ln:hover { background: color-mix(in srgb, var(--log-fg) 6%, transparent) }
+  .ln .no {
+    color: var(--log-num); min-width: 52px; text-align: right; padding: 0 10px 0 6px;
+    user-select: none; font-family: var(--font-log); flex-shrink: 0; font-size: 11px;
+  }
+  .ln .tx { flex: 1 1 auto; min-width: 0; padding-right: 16px; white-space: pre-wrap; overflow-wrap: anywhere; word-break: break-word }
+  .ln-I { border-left-color: var(--log-info) }
+  .ln-W { border-left-color: var(--log-warn); background: var(--log-warn-bg) }
+  .ln-E { border-left-color: var(--log-err); background: var(--log-err-bg) }
+  .ln-D { border-left-color: var(--log-dbg) }
+  .ln-T { border-left-color: var(--log-trc) }
+  .ln .ts { color: var(--log-muted) }
+  .ln .thr { color: color-mix(in srgb, var(--log-trc) 75%, var(--log-fg)); opacity: .9 }
+  .ln .kw { font-weight: 600 }
+  .ln-I .kw { color: var(--log-info) } .ln-W .kw { color: var(--log-warn) } .ln-E .kw { color: var(--log-err) } .ln-D .kw { color: var(--log-dbg) } .ln-T .kw { color: var(--log-trc) }
+  .ln .sql-tag { color: var(--log-sql-tag); background: color-mix(in srgb, var(--log-sql-tag) 12%, transparent); border: 1px solid color-mix(in srgb, var(--log-sql-tag) 28%, transparent); border-radius: 3px; padding: 0 4px; font-weight: 600 }
+  .ln .sql-kw { color: var(--log-sql-kw); font-weight: 600 }
+  .ln mark.hl { background: color-mix(in srgb, var(--log-trc) 42%, transparent); color: var(--log-fg); border-radius: 2px; padding: 0 2px }
+
+  /* 状态栏（真实样式） */
+  .status {
+    display: flex; align-items: center; gap: 6px; flex-wrap: wrap; padding: 7px 14px;
+    border-top: 1px solid var(--bd); background: var(--grad-surface), var(--s1); flex-shrink: 0;
+  }
+  .ui-chip {
+    display: inline-flex; align-items: center; gap: 5px; padding: 3px 9px; border-radius: var(--r-pill);
+    font-size: 11px; font-weight: 600; color: var(--t2); background: var(--s2); border: 1px solid var(--bd); white-space: nowrap;
+  }
+  .ui-chip b { color: var(--t1); font-variant-numeric: tabular-nums }
+  .ui-chip--accent { color: var(--ac); background: color-mix(in srgb, var(--ac) 12%, transparent); border-color: color-mix(in srgb, var(--ac) 26%, transparent) }
+  .ui-chip--warn { color: var(--warn); background: var(--warn-bg); border-color: var(--warn-bd) }
+  .status-time { display: inline-flex; align-items: center; gap: 5px; font-size: 11px; color: var(--t3); white-space: nowrap }
+  .scroll-nav { display: inline-flex; align-items: center; gap: 4px; margin-left: auto; flex-shrink: 0 }
+  .scroll-nav-btn { display: inline-flex; align-items: center; justify-content: center; width: 24px; height: 24px; padding: 0; border: 1px solid var(--bd); border-radius: var(--r-xs); background: transparent; color: var(--t2); font: inherit; font-size: 12px; cursor: pointer }
+  .scroll-nav-btn:disabled { opacity: .35; cursor: not-allowed }
+
+  /* ══════ 搜索工具抽屉（真实 LogToolsDrawer 样式，384px 覆盖在 log-region 右侧） ══════ */
+  .tools-drawer {
+    position: absolute; top: 0; right: 0; bottom: 0; z-index: 30; width: min(384px, 92%);
+    display: flex; flex-direction: column; border-left: 1px solid var(--bd);
+    border-radius: var(--r) 0 0 var(--r); background: var(--grad-glow), var(--grad-surface), var(--s1);
+    box-shadow: var(--sh-2); transform: translateX(100%); opacity: 0; visibility: hidden; pointer-events: none;
+    transition: transform var(--dur-slow) var(--ease), opacity var(--dur) var(--ease), visibility var(--dur-slow);
+  }
+  .tools-drawer.open { transform: translateX(0); opacity: 1; visibility: visible; pointer-events: auto }
+  .dw-hd { flex-shrink: 0; display: flex; align-items: center; flex-wrap: wrap; gap: var(--sp-2); padding: 12px 14px 10px; border-bottom: 1px solid color-mix(in srgb, var(--bd) 65%, transparent) }
+  .dw-title { display: flex; align-items: baseline; gap: var(--sp-2); min-width: 0 }
+  .dw-title .ui-eyebrow, .dw-title p { display: none }
+  .dw-title h2 { display: inline-flex; align-items: center; gap: 7px; font-size: 13px; font-weight: 700; color: var(--t1); margin: 0; white-space: nowrap }
+  .dw-title h2::before { content: ''; width: 3px; height: 13px; border-radius: 2px; background: var(--ac); flex: none }
+  .dw-actions { display: flex; align-items: center; gap: 6px; margin-left: auto }
+  .dw-actions .ui-icon-btn { border-radius: 9px }
+  .dw-chips { display: flex; flex-wrap: wrap; gap: var(--sp-1); width: 100% }
+  .dw-body { flex: 1; min-height: 0; overflow-y: auto; padding: 14px }
+  .dw-rows { display: flex; flex-direction: column; gap: 14px }
+  .dw-row { display: flex; flex-direction: column; align-items: stretch; gap: 9px; min-width: 0; padding-bottom: 14px; border-bottom: 1px solid color-mix(in srgb, var(--bd) 50%, transparent) }
+  .dw-row:last-child { border-bottom: 0; padding-bottom: 0 }
+  .dw-label { display: inline-flex; align-items: center; gap: 6px; font-size: 11.5px; font-weight: 700; letter-spacing: .05em; text-transform: uppercase; color: var(--t2); white-space: nowrap }
+  .dw-label::before { content: ''; width: 6px; height: 6px; border-radius: 50%; flex: none }
+  .dw-row[data-tool="filter"] .dw-label::before { background: var(--ac); box-shadow: 0 0 0 3px color-mix(in srgb, var(--ac) 18%, transparent) }
+  .dw-row[data-tool="highlight"] .dw-label::before { background: var(--trc); box-shadow: 0 0 0 3px color-mix(in srgb, var(--trc) 18%, transparent) }
+  .dw-row[data-tool="find"] .dw-label::before { background: var(--warn); box-shadow: 0 0 0 3px color-mix(in srgb, var(--warn) 18%, transparent) }
+  .dw-row[data-tool="files"] .dw-label::before { background: var(--info); box-shadow: 0 0 0 3px color-mix(in srgb, var(--info) 18%, transparent) }
+  .dw-content { min-width: 0 }
+  /* 过滤条 */
+  .filter-bar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-1); min-height: 36px; padding: 5px 9px; border: 1px solid color-mix(in srgb, var(--bd) 85%, transparent); border-radius: 9px; background: var(--s2); cursor: text }
+  .fb-input { flex: 1 1 100%; min-width: 0; border: 0; outline: 0; background: transparent; color: var(--t1); font: inherit; font-size: 13px; line-height: 22px; padding: 2px 4px }
+  .fb-input::placeholder, .hl-input::placeholder, .find-input::placeholder { color: var(--t3); opacity: .85 }
+  .fb-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 4px; flex-shrink: 0; margin-left: auto; width: 100%; padding-top: 2px }
+  .fb-sql { display: inline-flex; align-items: center; gap: 6px; flex-shrink: 0; margin-right: 8px; font-size: 11px; color: var(--t3); white-space: nowrap; cursor: pointer }
+  .switch { position: relative; display: inline-flex; width: 26px; height: 14px; border-radius: 999px; background: var(--bd); border: 1px solid var(--bd) }
+  .switch::after { content: ''; position: absolute; top: 1px; left: 1px; width: 10px; height: 10px; border-radius: 50%; background: var(--t2) }
+  .fb-mode { flex-shrink: 0; height: 26px; padding: 0 10px; border: 1px solid color-mix(in srgb, var(--bd) 90%, transparent); border-radius: var(--r-pill); background: var(--s2); color: var(--t3); font: inherit; font-size: 11px; font-weight: 700; letter-spacing: .06em; line-height: 24px; cursor: pointer }
+  .fb-btn { display: inline-flex; align-items: center; justify-content: center; height: 26px; padding: 0 10px; border-radius: 8px; border: 1px solid; font: inherit; font-size: 12px; font-weight: 600; cursor: pointer; background: transparent }
+  .fb-btn.primary { color: var(--ac); border-color: color-mix(in srgb, var(--ac) 40%, transparent); background: color-mix(in srgb, var(--ac) 14%, transparent) }
+  .fb-btn.danger { color: var(--err); border-color: color-mix(in srgb, var(--err) 40%, transparent); background: color-mix(in srgb, var(--err) 12%, transparent) }
+  .fb-text { display: inline-flex; align-items: center; height: 26px; padding: 0 8px; border: 0; border-radius: 7px; background: transparent; color: var(--t2); font: inherit; font-size: 12px; cursor: pointer }
+  .fb-text:hover { color: var(--ac); background: color-mix(in srgb, var(--ac) 8%, transparent) }
+  /* 高亮框 */
+  .hl-box { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; min-height: 36px; padding: 5px 9px; border: 1px solid color-mix(in srgb, var(--bd) 85%, transparent); border-radius: 9px; background: var(--s2) }
+  .hl-input { flex: 1 1 100%; min-width: 0; height: 24px; border: 0; outline: 0; background: transparent; color: var(--t1); font: inherit; font-size: 12px }
+  .hl-actions { display: flex; align-items: center; gap: 4px; width: 100%; padding-top: 2px; justify-content: flex-end }
+  /* 查找框 */
+  .find-row { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; min-width: 0 }
+  .find-box { flex: 1 1 100%; display: flex; align-items: center; gap: 8px; height: 36px; padding: 0 9px 0 12px; border: 1px solid color-mix(in srgb, var(--bd) 85%, transparent); border-radius: 9px; background: var(--s2) }
+  .find-box .ico { color: var(--t3); flex: none; display: inline-grid; place-items: center }
+  .find-input { flex: 1; min-width: 0; border: 0; outline: 0; background: transparent; color: var(--t1); font: inherit; font-size: 12px }
+  .find-count { flex: none; font-size: 11px; font-weight: 500; color: var(--t3); white-space: nowrap }
+  .find-row .ui-icon-btn { border-radius: 9px }
+  /* 日志文件 */
+  .hist-row { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; min-width: 0 }
+  .hist-date { width: 140px; height: 32px; display: inline-flex; align-items: center; padding: 0 8px; border: 1px solid color-mix(in srgb, var(--bd) 85%, transparent); border-radius: 8px; background: var(--s2); color: var(--t3); font-size: 12px; flex: none }
+  .hist-sel { flex: 1 1 100%; width: 100%; min-width: 0; min-height: 32px; display: flex; align-items: center; justify-content: space-between; gap: 6px; padding: 0 10px; border: 1px solid color-mix(in srgb, var(--bd) 85%, transparent); border-radius: 8px; background: var(--s2); color: var(--t1); font-size: 12px }
+  .hist-sel .caret { color: var(--t3); font-size: 10px; flex: none }
+  .hist-refresh { border-radius: 9px; color: var(--ac); border-color: color-mix(in srgb, var(--ac) 42%, transparent); background: color-mix(in srgb, var(--ac) 12%, transparent) }
+  .opt-cache { margin-left: 6px; font-size: 11px; padding: 0 6px; border-radius: 999px; border: 1px solid color-mix(in srgb, var(--ac) 45%, var(--bd)); color: var(--ac); font-variant-numeric: tabular-nums }
+  /* 抽屉底部吸底栏 */
+  .dw-foot { flex-shrink: 0; display: flex; align-items: center; gap: 10px; padding: 10px 14px; border-top: 1px solid color-mix(in srgb, var(--bd) 65%, transparent); background: color-mix(in srgb, var(--s2) 55%, var(--s1)) }
+  .foot-sum { flex: 1; min-width: 0; font-size: 11.5px; color: var(--t3); line-height: 1.45; overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
+  .foot-sum b { color: var(--t2); font-weight: 600 }
+  .clear-all { display: inline-flex; align-items: center; justify-content: center; gap: 6px; flex: none; white-space: nowrap; height: 32px; padding: 0 13px; border-radius: 9px; border: 1px solid var(--bd); background: var(--s2); color: var(--t3); font: inherit; font-size: 12px; font-weight: 600; cursor: not-allowed; opacity: .75 }
+  .clear-all.enabled { opacity: 1; cursor: pointer; color: var(--err); border-color: color-mix(in srgb, var(--err) 38%, transparent); background: color-mix(in srgb, var(--err) 11%, transparent) }
+
+  /* ══ 微调 A：工具栏紧凑 + 状态栏单行 ══ */
+  .shell[data-plan="b"] .toolbar, .shell[data-plan="c"] .toolbar { padding: 8px 12px; gap: 8px }
+  /* 用图标按钮替换换行文字按钮，操作组整体高 30px */
+  .shell[data-plan="b"] .el-button, .shell[data-plan="c"] .el-button { height: 28px; border-radius: 8px }
+  .shell[data-plan="b"] .el-button.icon-only, .shell[data-plan="c"] .el-button.icon-only { width: 28px }
+  .shell[data-plan="b"] .el-button--primary, .shell[data-plan="c"] .el-button--primary { padding: 0 9px }
+  /* 状态栏：固定单行不换行，仅保留核心指标 */
+  .status.slim { flex-wrap: nowrap; overflow: hidden; padding: 6px 12px; gap: 5px }
+  .status.slim .ui-chip { padding: 2px 8px }
+  .status.slim .status-time { margin-left: auto; margin-right: 8px; overflow: hidden; text-overflow: ellipsis }
+  .status.slim .scroll-nav { margin-left: 0 }
+  .truncated-chip { display: none }
+
+  /* ══ 微调 B：搜索工具右侧停靠（log-region 变横向 flex） ══ */
+  .log-region.docked { flex-direction: row }
+  .log-region.docked .log-wrap { flex: 1; min-width: 0 }
+  .log-region.docked .tools-drawer {
+    position: static; flex: none; width: 0; max-width: none; overflow: hidden;
+    transform: none; opacity: 1; visibility: visible; pointer-events: auto; box-shadow: none;
+    border-left: 0; border-radius: 0; transition: width var(--dur) var(--ease);
+  }
+  .log-region.docked .tools-drawer.open { width: 384px; border-left: 1px solid var(--bd) }
+  .log-region.docked .tools-drawer-inner { width: 384px; height: 100%; display: flex; flex-direction: column; flex: none }
+  .log-region:not(.docked) .tools-drawer-inner { width: 100%; height: 100%; display: flex; flex-direction: column }
+
+  .hint-line { margin-top: 8px; font-size: 12px; color: var(--t3); text-align: center }
+</style>
+</head>
+<body data-plan="b">
+
+<header class="topbar">
+  <div>
+    <h1>界面布局 · 微调预览（现状已按真实页面还原）</h1>
+    <div class="sub">左侧两级折叠栏宽度 / 按钮位置 / 交互完全保持现状；下方为日志区工具栏、状态栏与搜索工具抽屉的微调对比</div>
+  </div>
+  <span class="grow"></span>
+  <div class="plans" role="tablist" aria-label="微调方案">
+    <button data-action="set-plan" data-plan="a" role="tab">现状对照</button>
+    <button data-action="set-plan" data-plan="b" role="tab">微调 A · 工具栏 + 状态栏精简 <span class="rec">推荐</span></button>
+    <button data-action="set-plan" data-plan="c" role="tab">微调 B · 搜索工具右侧停靠</button>
+  </div>
+  <button type="button" class="top-btn" data-action="reset-state">重置</button>
+  <button type="button" class="top-btn" data-action="toggle-theme">切换明亮主题</button>
+</header>
+
+<section class="mock" data-plan="a">
+  <div class="note">
+    <div>
+      <h3>现状对照（按当前线上页面 1:1 还原）</h3>
+      <ul>
+        <li>侧栏：一级栏 168↔64px（底部折叠按钮）、二级栏 264↔48px（头部折叠按钮，收起为轨道）；内容为真实的环境下拉、搜索框（<code>/</code> 快捷键）、最近访问 / 全部服务与模块项。</li>
+        <li>日志区：工具栏 <code>padding: 10px 14px</code>，左侧面包屑 + 搜索工具按钮 + 操作组（换行 / 刷新 / 复制）；状态栏 <code>padding: 7px 14px</code>、chip 可换行。</li>
+        <li>搜索工具：384px 覆盖在日志区右侧（不改变日志行换行宽度，打开会遮住右侧正文），含过滤 / 高亮 / 查找 / 日志文件与底部清空栏。</li>
+      </ul>
+    </div>
+    <div>
+      <h3>本次微调范围（不动侧栏）</h3>
+      <ul>
+        <li>只改 <code>LogViewer.vue</code> 工具栏 / 状态栏 / 搜索工具布局（B 另涉及 <code>LogToolsDrawer.vue</code>）。</li>
+        <li>不触碰 <code>NavPrimary.vue</code>、<code>NavSecondary.vue</code>、<code>NavEnvModuleTree.vue</code>、<code>useNavigation.js</code>。</li>
+        <li>颜色、圆角、字体与交互全部沿用现有设计令牌。</li>
+      </ul>
+    </div>
+  </div>
+</section>
+
+<section class="mock" data-plan="b">
+  <div class="note">
+    <div>
+      <h3>微调 A · 工具栏 + 状态栏精简（推荐）</h3>
+      <ul>
+        <li><b>工具栏</b>：<code>padding</code> 10×14 → 8×12、间距 12 → 8；操作组高度统一 30px，按钮 28px，整体与侧栏顶部 62px 头部更协调。</li>
+        <li><b>状态栏</b>：改为<b>固定单行</b>不换行：保留 行数 / 过滤后 / 尾部大小 等核心指标，文件大小与主机移入悬停 title；右侧保留更新时间与置顶/置底。</li>
+        <li><span class="good">收益</span>：窄屏下状态栏不再换行抖动，日志区纵向多出约 20px；视觉噪声减少。</li>
+      </ul>
+    </div>
+    <div>
+      <h3>实现落点</h3>
+      <ul>
+        <li><code>LogViewer.vue</code>：工具栏 padding/gap 收紧；状态栏加 <code>.slim</code>（<code>flex-wrap: nowrap; overflow: hidden</code>）并精简 chip；信息保留在 <code>title</code> 与面包屑。</li>
+        <li>仅模板与样式调整，不改数据流与接口。</li>
+      </ul>
+    </div>
+  </div>
+</section>
+
+<section class="mock" data-plan="c">
+  <div class="note">
+    <div>
+      <h3>微调 B · 搜索工具右侧停靠（在 A 基础上）</h3>
+      <ul>
+        <li>搜索工具抽屉由覆盖层改为<b>右侧 384px 停靠列</b>：打开时日志区宽度自适应缩窄，换行按实际宽度重算，不再遮挡右侧正文。</li>
+        <li>关闭后恢复整宽；≤900px 小屏保持覆盖层行为。</li>
+        <li>优点：查找 / 过滤 / 复制时当前行始终完整可见；缺点：打开时日志区变窄。</li>
+      </ul>
+    </div>
+    <div>
+      <h3>实现落点</h3>
+      <ul>
+        <li><code>LogViewer.vue</code>：<code>.log-region</code> 改为横向 flex；<code>LogToolsDrawer</code> 在停靠模式下作为普通 flex 子项（宽度 384px）。</li>
+        <li><code>LogToolsDrawer.vue</code>：按窗口宽度或 prop 切换覆盖 / 停靠；宽度变化建议瞬时（与侧栏一致，避免连续 reflow）。</li>
+      </ul>
+    </div>
+  </div>
+</section>
+
+<div class="stage" id="stage"></div>
+<div class="hint-line" id="hint"></div>
+
+<script>
+/* ── 图标（贴近 Element Plus 实际图标形态） ── */
+const I = (d, size = 16) => `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`
+const IC = {
+  dashboard: I('<rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/>', 18),
+  log: I('<rect x="4" y="4" width="16" height="16" rx="2"/><path d="M8 9h8M8 13h8M8 17h5"/>', 18),
+  stats: I('<path d="M4 19V5M4 19h16"/><path d="M8 15l3-4 3 2 4-6"/>', 18),
+  settings: I('<circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M19.1 4.9L17 7M7 17l-2.1 2.1"/>', 18),
+  modules: I('<path d="M4 6a2 2 0 0 1 2-2h4l2 2h6a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2z"/>', 16),
+  search: I('<circle cx="11" cy="11" r="7"/><path d="M20 20l-3.6-3.6"/>', 14),
+  refresh: I('<path d="M20 11a8 8 0 1 0-2.3 6.3"/><path d="M20 4v7h-7"/>', 14),
+  copy: I('<rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h9"/>', 14),
+  wrap: I('<path d="M4 6h16M4 12h10a3 3 0 0 1 0 6H8"/><path d="M10 15l-2 3 2 3"/>', 14),
+  left: I('<path d="M15 6l-6 6 6 6"/>', 13),
+  right: I('<path d="M9 6l6 6-6 6"/>', 13),
+  dLeft: I('<path d="M11 6l-6 6 6 6"/><path d="M19 6l-6 6 6 6"/>', 13),
+  dRight: I('<path d="M13 6l6 6-6 6"/><path d="M5 6l6 6-6 6"/>', 13),
+  up: I('<path d="M12 19V5M6 11l6-6 6 6"/>', 12),
+  down: I('<path d="M12 5v14M6 13l6 6 6-6"/>', 12),
+  close: I('<path d="M6 6l12 12M18 6L6 18"/>', 12),
+  lock: I('<rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/>', 14),
+  unlock: I('<rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 7.5-2"/>', 14),
+  arrowRight: I('<path d="M5 12h14M13 6l6 6-6 6"/>', 14),
+  clock: I('<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>', 12),
+  drop: I('<path d="M6 9l6 6 6-6"/>', 10),
+}
+
+/* ── 数据（与 config/logs.json DEV 环境一致） ── */
+const MODULES = [
+  { name: 'AM 聚合服务', ip: '10.106.13.11', hint: '刚刚', levels: [['INFO', 'success', 'dark'], ['ERROR', 'danger', 'plain']], active: true },
+  { name: 'AM 原子服务', ip: '10.106.13.70', levels: [['INFO', 'success', 'plain'], ['ERROR', 'danger', 'plain']] },
+  { name: 'ACTIVITI', ip: '10.106.13.70', levels: [['INFO', 'success', 'plain']] },
+  { name: 'NMRS 数据中心', ip: '10.106.13.25', levels: [['INFO', 'success', 'plain']] },
+  { name: 'PPC 聚合服务', ip: '10.106.13.11', levels: [['INFO', 'success', 'plain'], ['WARN', 'warning', 'plain']] },
+  { name: 'PPC 原子服务', ip: '10.106.13.11', levels: [['INFO', 'success', 'plain'], ['ERROR', 'danger', 'plain']] },
+  { name: 'Base 基础原子服务', ip: '10.106.13.11', levels: [['INFO', 'success', 'plain']] },
+  { name: 'CC 服务', ip: '10.106.13.10', levels: [['INFO', 'success', 'plain']] },
+  { name: 'Phoenix AM', ip: '10.106.13.25', levels: [['INFO', 'success', 'plain']] },
+  { name: 'NMRS Mobile', ip: '10.106.13.10', levels: [['INFO', 'success', 'plain']] },
+  { name: 'NMRS 数据大屏', ip: '10.106.13.10', levels: [['INFO', 'success', 'plain']] },
+  { name: '禁飞服务', ip: '10.106.13.11', levels: [['INFO', 'success', 'plain']] },
+  { name: '禁飞原子服务', ip: '10.106.13.11', levels: [['INFO', 'success', 'plain']] },
+]
+const TOTAL_MODULES = MODULES.length
+const LOG_LINES = [
+  ['I', '2026-12-31 15:42:04.236', '[<span class="kw">INFO</span>] Resolving eureka endpoints via configuration'],
+  ['I', '2026-12-31 15:42:04.311', '[<span class="kw">INFO</span>] Fetching config from server at : http://10.106.13.70:5200/'],
+  ['I', '2026-12-31 15:42:04.512', '[<span class="kw">INFO</span>] Located environment: name=ms-provider-aggregation-serve-nmrs-am, profiles=<span class="thr">[dev]</span>'],
+  ['I', '2026-12-31 15:42:06.882', '[<span class="kw">INFO</span>] Tomcat started on port(s): 8080 (http) with context path \'\''],
+  ['I', '2026-12-31 15:42:07.104', '[<span class="kw">INFO</span>] Started PpcsAggregationApplication in 8.273 seconds (JVM running for 9.156)'],
+  ['D', '2026-12-31 15:45:12.310', '[<span class="kw">DEBUG</span>] [task-scheduler-1] PrepareSyncJob 同步生产准备包 pkgNo=PKG20261231001 status=8'],
+  ['I', '2026-12-31 15:45:12.512', '[<span class="kw">INFO</span>] [http-nio-8080-exec-3] OrderController 创建订单 orderId=202612310001 userId=U10086 amount=199.00'],
+  ['I', '2026-12-31 15:45:12.640', '[<span class="kw">INFO</span>] [http-nio-8080-exec-3] <span class="sql-tag">SQL</span> <span class="sql-kw">Preparing:</span> select * from t_order where order_id = ?'],
+  ['W', '2026-12-31 15:46:18.004', '[<span class="kw">WARN</span>] [task-scheduler-1] 上游响应耗时 1.8s，超过阈值 1.5s，已继续'],
+  ['E', '2026-12-31 15:48:20.118', '[<span class="kw">ERROR</span>] [http-nio-8080-exec-8] 调用航材撤回接口超时 pkgNo=PKG20261231002'],
+  ['I', '2026-12-31 15:48:20.900', '[<span class="kw">INFO</span>] [task-scheduler-2] EvaluateSyncJob 要素评估单生效，整包撤回 pkgNo=PKG20261231002'],
+  ['D', '2026-12-31 15:48:21.270', '[<span class="kw">DEBUG</span>] [task-scheduler-2] EvaluateSyncJob 重新单机化完成 pkgNo=PKG20261231002'],
+  ['I', '2026-12-31 15:50:02.006', '[<span class="kw">INFO</span>] [http-nio-8080-exec-1] HealthController health check ok uptime=86412s'],
+  ['I', '2026-12-31 15:52:11.032', '[<span class="kw">INFO</span>] [http-nio-8080-exec-4] 查询单机化评估列表 env=DEV size=15'],
+]
+
+/* ── 侧栏（保持现状，完全不动） ── */
+function l1Html(collapsed = false) {
+  const item = (icon, label, on) => `
+    <button type="button" class="l1-item ${on ? 'on' : ''}">
+      <span class="ic">${icon}</span><span class="lb">${label}</span>
+    </button>`
+  return `
+  <aside class="nav-primary ${collapsed ? 'collapsed' : ''}">
+    <header class="l1-hd">
+      <span class="logo"><i></i><i></i><i></i></span>
+      <div class="brand"><span class="title">日志中心</span><span class="ver">v1.7.9</span></div>
+    </header>
+    <div class="l1-body">
+      ${item(IC.dashboard, '仪表盘', false)}
+      ${item(IC.log, '日志聚合', true)}
+      ${item(IC.stats, '统计', false)}
+      ${item(IC.settings, '设置', false)}
+    </div>
+    <footer class="l1-ft">
+      <button type="button" class="ui-icon-btn" data-action="toggle-l1" title="${collapsed ? '展开一级导航' : '缩小一级导航'}" aria-label="${collapsed ? '展开一级导航' : '缩小一级导航'}">
+        ${collapsed ? IC.dRight : IC.dLeft}
+      </button>
+    </footer>
+  </aside>`
+}
+
+function envSelectHtml() {
+  return `<div class="env-select"><span>💻 开发 · ${TOTAL_MODULES}</span><span class="caret">▾</span></div>`
+}
+function modItemHtml(m, forceActive = false) {
+  const active = forceActive || !!m.active
+  return `
+  <div class="mod-item ${active ? 'on' : ''}">
+    <div class="mod-row">
+      <span class="nm">${m.name}</span>
+      <button type="button" class="fav-btn" aria-label="收藏该应用">${active ? '★' : '☆'}</button>
+    </div>
+    <div class="mod-sub">
+      <span class="ip">${m.ip}</span>
+      ${m.hint ? `<span class="hint">${m.hint}</span>` : ''}
+    </div>
+    ${active ? `<div class="lvs">${m.levels.map(([lv, type, effect]) => `<span class="el-tag el-tag--${type} el-tag--small el-tag--${effect} lv-tag">${lv}</span>`).join('')}</div>` : ''}
+  </div>`
+}
+function l2BodyHtml() {
+  const recent = MODULES[0]
+  return `
+  <div class="l2-body">
+    <div class="env-row">${envSelectHtml()}</div>
+    <div class="search-row">
+      <span class="ico">${IC.search}</span>
+      <input type="text" placeholder="搜索模块 / IP" aria-label="搜索模块">
+      <span class="search-kbd" aria-hidden="true">/</span>
+    </div>
+    <div class="mods-scroll">
+      <section class="group">
+        <div class="group-hd">最近访问</div>
+        ${modItemHtml(recent, true)}
+      </section>
+      <section class="group">
+        <div class="group-hd">全部服务 · ${TOTAL_MODULES}</div>
+        ${MODULES.slice(1).map((m) => modItemHtml(m)).join('')}
+      </section>
+    </div>
+  </div>`
+}
+function l2Html(collapsed = false) {
+  return `
+  <aside class="nav-secondary ${collapsed ? 'collapsed' : ''}">
+    <header class="l2-hd">
+      <span class="ui-eyebrow">环境 / 模块</span>
+      <span class="ui-chip ui-chip--accent hd-count">${TOTAL_MODULES}</span>
+      <button type="button" class="ui-icon-btn hd-toggle" data-action="toggle-l2" title="${collapsed ? '展开二级导航' : '缩小二级导航'}" aria-label="${collapsed ? '展开二级导航' : '缩小二级导航'}">
+        ${collapsed ? IC.dRight : IC.dLeft}
+      </button>
+    </header>
+    ${l2BodyHtml()}
+    <div class="l2-rail" data-action="toggle-l2" role="button" tabindex="0" aria-label="展开二级导航">
+      <span class="rail-icon">${IC.modules}</span>
+      <span class="rail-label">模块</span>
+      <span class="rail-count">${TOTAL_MODULES}</span>
+    </div>
+  </aside>`
+}
+
+/* ── 日志行（真实 .ln 结构） ── */
+function logsHtml() {
+  return LOG_LINES.map(([lv, ts, body], i) => `
+    <div class="ln ln-${lv} wrap">
+      <span class="no">${i + 1}</span>
+      <span class="tx"><span class="ts">${ts}</span> ${body}</span>
+    </div>`).join('')
+}
+
+/* ── 主区 ── */
+function pathHtml() {
+  return `
+  <div class="tb-path">
+    <span class="path-env">开发环境</span><span class="path-sep">›</span>
+    <span class="path-mod">AM 聚合服务</span>
+    <span class="path-sep">/</span>
+    <span class="path-file">ms-provider-aggregation-serve-nmrs-am_info.log</span>
+  </div>`
+}
+function toolbarHtml(plan) {
+  const slim = plan !== 'a'
+  const actions = `
+    <div class="ui-toolbar-group tb-actions">
+      <button type="button" class="el-button el-button--primary ${slim ? 'icon-only' : ''}" title="自动换行（当前开启）">${slim ? IC.wrap : '换行'}</button>
+      <span class="ui-divider-v"></span>
+      <button type="button" class="el-button ${slim ? 'icon-only' : 'icon-only'}" title="重新加载当前日志" aria-label="刷新">${IC.refresh}</button>
+      <button type="button" class="el-button icon-only" title="复制日志" aria-label="复制日志">${IC.copy}</button>
+    </div>`
+  return `
+  <div class="toolbar">
+    ${pathHtml()}
+    <button type="button" class="tb-tools" data-action="toggle-tools" aria-label="切换搜索工具区">
+      ${IC.search}<span>搜索工具</span>
+    </button>
+    ${actions}
+  </div>`
+}
+function statusHtml(plan) {
+  const slim = plan !== 'a'
+  if (!slim) {
+    return `
+    <div class="status">
+      <span class="ui-chip truncated-chip ui-chip--warn">已截断（仅显示尾部）</span>
+      <span class="ui-chip">更新 15:52:11</span>
+      <span class="ui-chip"><b>${LOG_LINES.length}</b> 行</span>
+      <span class="ui-chip ui-chip--accent"><b>${LOG_LINES.length}</b> 过滤后</span>
+      <span class="ui-chip" title="本次已下载大小 / 尾部下载上限"><b>68.0 KB</b> / 10MB</span>
+      <span class="ui-chip" title="文件总大小">文件 68.0 KB</span>
+      <span class="status-time">${IC.clock} 15:53:40</span>
+      <span class="scroll-nav">
+        <button type="button" class="scroll-nav-btn" disabled aria-label="回到顶部">${IC.up}</button>
+        <button type="button" class="scroll-nav-btn" disabled aria-label="跳到底部">${IC.down}</button>
+      </span>
+    </div>`
+  }
+  return `
+  <div class="status slim">
+    <span class="ui-chip truncated-chip ui-chip--warn">已截断</span>
+    <span class="ui-chip"><b>${LOG_LINES.length}</b> 行</span>
+    <span class="ui-chip ui-chip--accent"><b>${LOG_LINES.length}</b> 过滤后</span>
+    <span class="ui-chip" title="本次已下载大小 / 尾部下载上限"><b>68.0 KB</b> / 10MB</span>
+    <span class="status-time" title="主机 10.106.13.11 · 文件 68.0 KB · 更新 15:52:11">${IC.clock} 15:52:11</span>
+    <span class="scroll-nav">
+      <button type="button" class="scroll-nav-btn" disabled aria-label="回到顶部">${IC.up}</button>
+      <button type="button" class="scroll-nav-btn" disabled aria-label="跳到底部">${IC.down}</button>
+    </span>
+  </div>`
+}
+
+function drawerHtml(plan) {
+  return `
+  <aside class="tools-drawer" data-drawer aria-label="日志搜索工具">
+    <div class="tools-drawer-inner">
+      <header class="dw-hd">
+        <div class="dw-title"><h2>搜索与过滤</h2></div>
+        <div class="dw-actions">
+          <button type="button" class="ui-icon-btn" title="固定展开" aria-label="固定展开工具区">${IC.lock}</button>
+          <button type="button" class="ui-icon-btn" data-action="toggle-tools" title="收起工具区" aria-label="收起工具区">${IC.arrowRight}</button>
+        </div>
+        <div class="dw-chips">
+          <span class="ui-chip">${LOG_LINES.length} 行可见</span>
+        </div>
+      </header>
+      <div class="dw-body">
+        <div class="dw-rows">
+          <div class="dw-row" data-tool="filter">
+            <span class="dw-label">过滤</span>
+            <div class="dw-content">
+              <div class="filter-bar">
+                <input class="fb-input" type="text" placeholder="过滤正文… Enter 添加；-health 排除；点「历史」快速回填" aria-label="日志文本过滤">
+                <div class="fb-actions">
+                  <label class="fb-sql"><span class="switch" aria-hidden="true"></span><span>隐藏 SQL</span></label>
+                  <button type="button" class="fb-mode">AND</button>
+                  <button type="button" class="fb-btn primary" title="添加包含（Enter）">∋</button>
+                  <button type="button" class="fb-btn danger" title="添加排除（或以 - 开头后 Enter）">≠</button>
+                  <button type="button" class="fb-text">历史</button>
+                </div>
+              </div>
+            </div>
+          </div>
+          <div class="dw-row" data-tool="highlight">
+            <span class="dw-label">高亮</span>
+            <div class="dw-content">
+              <div class="hl-box">
+                <input class="hl-input" type="text" placeholder="输入要高亮的文本，Enter 添加…" aria-label="日志文本高亮关键词">
+                <div class="hl-actions">
+                  <button type="button" class="fb-btn primary">添加</button>
+                  <button type="button" class="ui-icon-btn" disabled title="清空全部高亮词" aria-label="清空全部高亮词">${IC.close}</button>
+                </div>
+              </div>
+            </div>
+          </div>
+          <div class="dw-row" data-tool="find">
+            <span class="dw-label">查找</span>
+            <div class="dw-content">
+              <div class="find-row">
+                <div class="find-box">
+                  <span class="ico">${IC.search}</span>
+                  <input class="find-input" type="text" placeholder="查找日志内容…" aria-label="查找日志内容">
+                  <span class="find-count">无匹配</span>
+                </div>
+                <button type="button" class="ui-icon-btn" disabled aria-label="上一处匹配">${IC.up}</button>
+                <button type="button" class="ui-icon-btn" disabled aria-label="下一处匹配">${IC.down}</button>
+                <button type="button" class="ui-icon-btn" disabled aria-label="清空查找">${IC.close}</button>
+              </div>
+            </div>
+          </div>
+          <div class="dw-row" data-tool="files">
+            <span class="dw-label">日志文件</span>
+            <div class="dw-content">
+              <div class="hist-row">
+                <span class="hist-date">按日期筛</span>
+                <div class="hist-sel">
+                  <span>当前（ms-provider-aggregation-serve-nmrs-am_info.log） · 68K</span>
+                  <span class="opt-cache">本地</span>
+                  <span class="caret">▾</span>
+                </div>
+                <button type="button" class="ui-icon-btn hist-refresh" title="重新探测" aria-label="重新探测">${IC.refresh}</button>
+                <span class="ui-chip">13/13 个文件</span>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+      <footer class="dw-foot">
+        <span class="foot-sum"><b>0</b> 条件 · <b>0</b> 高亮 · <b>0</b> 处匹配 · 可见 <b>${LOG_LINES.length}</b> 行</span>
+        <button type="button" class="clear-all" disabled aria-label="清空全部条件">清空全部</button>
+      </footer>
+    </div>
+  </aside>`
+}
+
+function mainHtml(plan) {
+  return `
+  <main class="viewer">
+    ${toolbarHtml(plan)}
+    <div class="log-region ${plan === 'c' ? 'docked' : ''}">
+      <div class="log-wrap">${logsHtml()}</div>
+      ${drawerHtml(plan)}
+    </div>
+    ${statusHtml(plan)}
+  </main>`
+}
+function shellHtml(plan) {
+  return `<div class="shell" data-plan="${plan}">
+    ${l1Html(false)}
+    ${l2Html(false)}
+    ${mainHtml(plan)}
+  </div>`
+}
+
+/* ── 构建 ── */
+const mockShells = {}
+;['a', 'b', 'c'].forEach((p) => {
+  const mock = document.querySelector(`.mock[data-plan="${p}"]`)
+  mock.insertAdjacentHTML('beforeend', `<div class="stage">${shellHtml(p)}</div>`)
+  mockShells[p] = mock.querySelector('.shell')
+})
+/* 微调 B 默认展开停靠抽屉，直观看出日志区自适应变窄 */
+mockShells.c?.querySelector('[data-drawer]')?.classList.add('open')
+mockShells.c?.querySelector('[data-action="toggle-tools"]')?.classList.add('on')
+
+const HINTS = {
+  a: '现状：一级栏底部 / 二级栏头部折叠按钮；工具栏 10×14 留白 + 操作组；状态栏 chip 可换行；搜索工具 384px 覆盖在日志区右侧。',
+  b: '微调 A：工具栏 padding 收紧为 8×12、操作组高度统一 30px；状态栏固定单行只留核心指标；侧栏与搜索工具行为不变。',
+  c: '微调 B：搜索工具改为右侧 384px 停靠列，日志区宽度自适应；点「搜索工具」可开合对比。',
+}
+const hintEl = document.getElementById('hint')
+
+function syncPlan() {
+  const plan = document.body.dataset.plan
+  document.querySelectorAll('.plans button').forEach((b) => b.classList.toggle('on', b.dataset.plan === plan))
+  hintEl.textContent = HINTS[plan] || ''
+}
+function setPlan(plan) {
+  document.body.dataset.plan = plan
+  syncPlan()
+}
+function toggleTheme() {
+  const light = document.body.classList.toggle('light')
+  document.querySelector('[data-action="toggle-theme"]').textContent = light ? '切换暗黑主题' : '切换明亮主题'
+}
+function setCollapsed(shell, which, collapsed) {
+  const el = shell.querySelector(which === 'l1' ? '.nav-primary' : '.nav-secondary')
+  if (!el) return
+  el.classList.toggle('collapsed', collapsed)
+  shell.querySelectorAll(`[data-action="toggle-${which}"]`).forEach((btn) => {
+    if (btn.classList.contains('l2-rail')) return
+    const label = which === 'l1'
+      ? (collapsed ? '展开一级导航' : '缩小一级导航')
+      : (collapsed ? '展开二级导航' : '缩小二级导航')
+    btn.title = label
+    btn.setAttribute('aria-label', label)
+    btn.innerHTML = collapsed ? IC.dRight : IC.dLeft
+  })
+}
+function toggleTools(shell) {
+  const drawer = shell.querySelector('[data-drawer]')
+  if (!drawer) return
+  const open = !drawer.classList.contains('open')
+  drawer.classList.toggle('open', open)
+  const btn = shell.querySelector('.toolbar [data-action="toggle-tools"]')
+  btn?.classList.toggle('on', open)
+}
+function resetAll() {
+  ;['a', 'b', 'c'].forEach((p) => {
+    const sh = mockShells[p]
+    if (!sh) return
+    setCollapsed(sh, 'l1', false)
+    setCollapsed(sh, 'l2', false)
+    const drawer = sh.querySelector('[data-drawer]')
+    const open = p === 'c'
+    drawer?.classList.toggle('open', open)
+    sh.querySelector('.toolbar [data-action="toggle-tools"]')?.classList.toggle('on', open)
+  })
+}
+
+document.addEventListener('click', (e) => {
+  const target = e.target.closest('[data-action]')
+  if (!target) return
+  const act = target.dataset.action
+  const shell = target.closest('.shell')
+  switch (act) {
+    case 'set-plan': setPlan(target.dataset.plan); break
+    case 'toggle-theme': toggleTheme(); break
+    case 'reset-state': resetAll(); break
+    case 'toggle-l1':
+      setCollapsed(shell, 'l1', !shell.querySelector('.nav-primary').classList.contains('collapsed'))
+      break
+    case 'toggle-l2':
+      setCollapsed(shell, 'l2', !shell.querySelector('.nav-secondary').classList.contains('collapsed'))
+      break
+    case 'toggle-tools': toggleTools(shell); break
+  }
+})
+/* 二级栏轨道点击 = 展开二级导航（保持现有行为） */
+document.addEventListener('click', (e) => {
+  const rail = e.target.closest('.l2-rail')
+  if (!rail) return
+  const shell = rail.closest('.shell')
+  if (shell.querySelector('.nav-secondary').classList.contains('collapsed')) setCollapsed(shell, 'l2', false)
+})
+
+syncPlan()
+</script>
+</body>
+</html>

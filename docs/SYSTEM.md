@@ -83,8 +83,10 @@ frontend/src/
 | 端点 | 用途 |
 | --- | --- |
 | `GET /config/logs.json` | 环境与服务配置；`access.json` 明确拒绝对外提供 |
-| `GET /api/proxy?url=&tail=&noauth=1` | 加 Basic Auth 与 `Range: bytes=-N`，流式回传日志尾部与 `X-Total-Size` / `X-Truncated`；`noauth=1` 时不再附加 LogIndex 凭据（MRO 直链使用）；归档文件的同区间二次请求命中 `data/logcache`，附 `X-Cache: hit` |
-| `GET /api/cache/status?host=&app=` | 返回该服务下已缓存的文件（`file/tail/size/totalSize/lastAccess`）与全局用量（`files/bytes/maxBytes`），供前端在文件列表标记「本地」 |
+| `GET /api/proxy?url=&tail=&noauth=1&active=1` | 加 Basic Auth 与 `Range: bytes=-N`，流式回传日志尾部与 `X-Total-Size` / `X-Truncated`；`noauth=1` 时不再附加 LogIndex 凭据（MRO 直链使用）；`active=1` 表示活跃文件，跳过缓存始终回源；归档文件按文件单份命中 `data/logcache` 时从末尾截取本次 tail，附 `X-Cache: hit`；响应统一加 `Cache-Control: no-store` |
+| `GET /api/cache/status?host=&app=` | 返回该服务下已缓存的文件（`file/size/totalSize/full/lastAccess`）与全局用量（`files/bytes/maxBytes/maxFileBytes/ttlDays`），供前端在文件列表标记 `50M/300M` / `本地` |
+| `POST /api/cache/clear` | 清空本机全部日志缓存文件与索引，返回 `{removed, bytes}`；只影响缓存 |
+| `POST /api/cache/config` | 修改 `maxGB` / `ttlDays` 并写回 `config/cache.json`，仅统计白名单 IP |
 | `GET /api/download?url=&file=` | 不带 tail，整文件流式下载，带附件头与总大小 |
 | `POST /api/access/hello\|ping\|event` | 在线心跳与操作埋点 |
 | `GET /api/access/me\|online\|recent\|summary` | 统计查询，后三者仅白名单 IP |
@@ -96,7 +98,7 @@ frontend/src/
 | `GET /api/update/status` | 返回更新阶段、进度消息、错误、可回滚标记与最后 50 行 `.runtime/update.log` |
 | `POST /api/update/rollback` | 触发独立进程从 `backup/update-*.zip` 回滚并重启 |
 
-`/api/download` 的路由必须排在 SPA fallback 之前；只有 `/assets/` 下带 hash 的构建产物设置了 7 天强缓存，`index.html` 为 `no-cache`。代理响应默认不缓存日志正文，**唯一例外是归档文件的尾部片段**：用户自己请求过一次后落盘到 `data/logcache`，二次查看命中本地，按字节 LRU 淘汰（`logcache.py`、`config/cache.json`）。活跃文件永不缓存。
+`/api/download` 的路由必须排在 SPA fallback 之前；只有 `/assets/` 下带 hash 的构建产物设置了 7 天强缓存，`index.html` 为 `no-cache`。代理响应默认不缓存日志正文，**唯一例外是归档文件**：每个归档文件只存一份（key `host|app|file`，落盘 `.cache`），二次查看时按本次 tail 从末尾截取命中本地，写入只升不降并按字节 LRU 淘汰（`logcache.py`、`config/cache.json`）。活跃文件由前端带 `active=1` 且永不缓存；旧版按 tail 分份的 `.tail*` 缓存首次启动时一次性清空。
 
 配置管理分层：`config_store.py` 的 `ConfigStore(root)` 统一配置读取、校验、备份与原子写（`server.py` 仅做 HTTP 适配）；前端 `utils/logsConfig.js` 以不可变纯函数完成环境 / 服务草稿校验与增删改，`composables/useLogsConfigAdmin.js` 负责网络编排与热重载，`SettingsServices.vue` 只做渲染交互。`/config/*` 仅允许读取 `config/` 下平铺文件，明确拒绝 `access.json`、路径分隔符与 `..`。
 

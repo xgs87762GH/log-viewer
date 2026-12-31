@@ -111,9 +111,10 @@ test('discoverLevels 的目录 URL 使用全局 baseUrl', async () => {
 
 test('fetchLog 的 cacheKey 含 envKey：跨环境不串缓存，同环境命中', async () => {
   const before = tailCalls().length
-  const devA = await logs.fetchLog('10.0.0.1', 'same-app', 'INFO', undefined, { envKey: 'DEV' })
-  const devB = await logs.fetchLog('10.0.0.1', 'same-app', 'INFO', undefined, { envKey: 'DEV' })
-  const testA = await logs.fetchLog('10.0.0.1', 'same-app', 'INFO', undefined, { envKey: 'TEST' })
+  const archive = 'same-app_info_2026-11-06_1.log'
+  const devA = await logs.fetchLog('10.0.0.1', 'same-app', 'INFO', archive, { envKey: 'DEV' })
+  const devB = await logs.fetchLog('10.0.0.1', 'same-app', 'INFO', archive, { envKey: 'DEV' })
+  const testA = await logs.fetchLog('10.0.0.1', 'same-app', 'INFO', archive, { envKey: 'TEST' })
   assert.equal(devA.fromCache, false)
   assert.equal(devB.fromCache, true)
   assert.equal(testA.fromCache, false)
@@ -121,7 +122,24 @@ test('fetchLog 的 cacheKey 含 envKey：跨环境不串缓存，同环境命中
   const targets = tailCalls().slice(before).map((c) => proxyTarget(c.path))
   assert.ok(targets.every((t) => t.startsWith('https://global.example/10.0.0.1/same-app/')))
   assert.deepEqual(devA.lines, ['line1', 'line2'])
-  assert.equal(devA.filename, 'same-app_info.log')
+  assert.equal(devA.filename, archive)
+})
+
+test('活跃文件始终回源：请求带 active=1 且不进前端缓存', async () => {
+  const before = tailCalls().length
+  const a = await logs.fetchLog('10.0.0.1', 'same-app', 'INFO', undefined, { envKey: 'DEV' })
+  const b = await logs.fetchLog('10.0.0.1', 'same-app', 'INFO', undefined, { envKey: 'DEV' })
+  assert.equal(a.filename, 'same-app_info.log')
+  assert.equal(a.fromCache, false)
+  // 第二次同样回源（活跃文件持续写入，不能读旧缓存）
+  assert.equal(b.fromCache, false)
+  assert.equal(tailCalls().length - before, 2)
+  const last = new URL(tailCalls().at(-1).path, 'http://localhost')
+  assert.equal(last.searchParams.get('active'), '1')
+  // 归档文件不带 active 标记
+  await logs.fetchLog('10.0.0.1', 'same-app', 'INFO', 'same-app_info_2026-11-06_1.log', { envKey: 'DEV', force: true })
+  const arch = new URL(tailCalls().at(-1).path, 'http://localhost')
+  assert.equal(arch.searchParams.get('active'), null)
 })
 
 test('同键并发共享 in-flight，一个订阅者取消不影响另一个', async () => {

@@ -862,8 +862,8 @@ def cache_command():
         logcache.cache.config = logcache.load_config()
         print(f"  [√] 缓存上限已设为 {value:g} GB（config/cache.json）")
     if clear:
-        removed = logcache.cache.clear()
-        print(f"  [√] 已清空缓存：{removed} 个条目")
+        result = logcache.cache.clear()
+        print(f"  [√] 已清空缓存：{result['removed']} 个条目，释放 {_fmt_size(result['bytes'])}")
 
     s = logcache.cache.stats()
     print("\n磁盘缓存:")

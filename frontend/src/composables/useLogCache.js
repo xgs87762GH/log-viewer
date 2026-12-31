@@ -3,6 +3,7 @@
  *
  * 后端 /api/cache/status 返回某服务下已缓存的文件与全局用量；
  * 这里只做缓存与去重，不参与请求调度。缓存由 server.py 在转发时写入。
+ * 一个文件只存一份：条目自带 size/totalSize/full，前端不再按尾部大小过滤。
  */
 import { ref } from 'vue'
 import { requestJson } from '../utils/apiClient'
@@ -18,15 +19,16 @@ const MIN_INTERVAL_MS = 30_000
 
 /**
  * 刷新某服务的缓存状态。
- * tailBytes 是当前设置的尾部大小：只有同区间才会真正命中，必须按它过滤，
- * 否则用户改了「尾部下载」后旧缓存仍显示「本地」，会误判。
+ * @param {string} host
+ * @param {string} app
+ * @param {{ force?: boolean }} [opts] force=true 时忽略 30 秒去重
  */
-async function refresh(host, app, tailBytes = 0, { force = false } = {}) {
+async function refresh(host, app, { force = false } = {}) {
   if (!host || !app) {
     files.value = {}
     return
   }
-  const key = `${host}|${app}|${tailBytes}`
+  const key = `${host}|${app}`
   const now = Date.now()
   if (!force && key === lastKey && now - lastAt < MIN_INTERVAL_MS) return
   lastKey = key
@@ -38,7 +40,6 @@ async function refresh(host, app, tailBytes = 0, { force = false } = {}) {
     if (my !== seq) return
     const map = {}
     for (const item of data.files || []) {
-      if (tailBytes && Number(item.tail) !== Number(tailBytes)) continue
       map[item.file] = item
     }
     files.value = map
@@ -48,12 +49,23 @@ async function refresh(host, app, tailBytes = 0, { force = false } = {}) {
   }
 }
 
-/** 本地缓存变更后（命中/淘汰）可强制刷新一次 */
+/** 全局缓存用量（设置页缓存块 / 底部 chip 悬停说明），不区分服务 */
+async function refreshStats() {
+  try {
+    const data = await requestJson('/api/cache/status')
+    stats.value = data.stats || null
+    return stats.value
+  } catch {
+    return stats.value
+  }
+}
+
+/** 本地缓存变更后（命中/清空/淘汰）可强制刷新一次 */
 function invalidate() {
   lastKey = ''
   lastAt = 0
 }
 
 export function useLogCache() {
-  return { files, stats, refresh, invalidate }
+  return { files, stats, refresh, refreshStats, invalidate }
 }

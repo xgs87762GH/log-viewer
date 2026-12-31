@@ -90,6 +90,7 @@
           size="small"
           type="primary"
           plain
+          class="fb-btn"
           :disabled="!draft.trim()"
           title="添加包含（Enter）"
           @click="commit('include')"
@@ -98,6 +99,7 @@
           size="small"
           type="danger"
           plain
+          class="fb-btn"
           :disabled="!draft.trim()"
           title="添加排除（或以 - 开头后 Enter）"
           @click="commit('exclude')"
@@ -323,6 +325,15 @@ function onEsc() {
   }
 }
 
+/** 供抽屉「清空全部」调用：清空未提交草稿、编辑态与历史面板（不动过滤历史记录本身） */
+function reset() {
+  draft.value = ''
+  focused.value = false
+  panelOpen.value = false
+  histIndex.value = -1
+  cancelEdit()
+}
+
 function fmtRel(at) {
   if (!at) return ''
   const diff = Date.now() - at
@@ -337,6 +348,8 @@ function fmtRel(at) {
 }
 
 onBeforeUnmount(() => clearTimeout(blurTimer))
+
+defineExpose({ reset, focus: () => inputRef.value?.focus() })
 </script>
 
 <style scoped>
@@ -351,16 +364,17 @@ onBeforeUnmount(() => clearTimeout(blurTimer))
   flex-wrap: wrap;
   align-items: center;
   gap: var(--sp-1);
-  min-height: 32px;
-  padding: var(--sp-1) var(--sp-2);
-  border: 1px solid var(--bd);
-  border-radius: var(--r-sm);
-  background: var(--s1);
+  min-height: 36px;
+  padding: 5px 9px;
+  border: 1px solid color-mix(in srgb, var(--bd) 85%, transparent);
+  border-radius: 9px;
+  background: var(--s2);
   cursor: text;
   transition: border-color var(--dur) var(--ease), box-shadow var(--dur) var(--ease);
 }
 .filter-bar.focused,
-.filter-bar.open {
+.filter-bar.open,
+.filter-bar:focus-within {
   border-color: var(--ac);
   box-shadow: 0 0 0 3px var(--ring);
 }
@@ -447,11 +461,26 @@ onBeforeUnmount(() => clearTimeout(blurTimer))
 .fb-actions {
   display: flex;
   align-items: center;
-  gap: 2px;
+  flex-wrap: wrap;
+  gap: 4px;
   flex-shrink: 0;
   margin-left: auto;
 }
 .fb-actions .el-button + .el-button { margin-left: 0 }
+/* 包含 / 排除：柔和底色按钮（蓝 / 红），柔和填充而非空心描边 */
+.fb-actions .fb-btn { height: 26px; padding: 0 10px; border-radius: 8px; }
+.fb-actions .fb-btn.el-button--primary.is-plain {
+  --el-button-bg-color: color-mix(in srgb, var(--ac) 14%, transparent);
+  --el-button-border-color: color-mix(in srgb, var(--ac) 40%, transparent);
+  --el-button-hover-bg-color: color-mix(in srgb, var(--ac) 24%, transparent);
+  --el-button-hover-border-color: color-mix(in srgb, var(--ac) 55%, transparent);
+}
+.fb-actions .fb-btn.el-button--danger.is-plain {
+  --el-button-bg-color: color-mix(in srgb, var(--err) 12%, transparent);
+  --el-button-border-color: color-mix(in srgb, var(--err) 40%, transparent);
+  --el-button-hover-bg-color: color-mix(in srgb, var(--err) 22%, transparent);
+  --el-button-hover-border-color: color-mix(in srgb, var(--err) 55%, transparent);
+}
 /* 快捷过滤：隐藏 SQL */
 .fb-sql {
   display: inline-flex;
@@ -469,16 +498,16 @@ onBeforeUnmount(() => clearTimeout(blurTimer))
 /* 包含条件关系：AND（默认）/ OR（高亮） */
 .fb-mode {
   flex-shrink: 0;
-  height: 24px;
-  padding: 0 9px;
-  border: 1px solid var(--bd);
+  height: 26px;
+  padding: 0 10px;
+  border: 1px solid color-mix(in srgb, var(--bd) 90%, transparent);
   border-radius: var(--r-pill);
-  background: transparent;
+  background: var(--s2);
   color: var(--t3);
   font-size: 11px;
   font-weight: 700;
   letter-spacing: .06em;
-  line-height: 22px;
+  line-height: 24px;
   cursor: pointer;
   transition:
     color var(--dur) var(--ease),

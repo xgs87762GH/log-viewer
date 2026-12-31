@@ -1,13 +1,16 @@
-"""日志尾部磁盘缓存 —— 按需写入 + 按字节 LRU 淘汰。
+"""日志尾部磁盘缓存 —— 按文件缓存（一个文件只存一份）+ 按字节 LRU 淘汰。
 
-职责单一：给定 key（host|app|file|tail）查询本地缓存、写入落盘、超限淘汰。
+职责单一：给定 key（host|app|file）查询本地缓存、写入落盘、超限淘汰。
 不依赖 server.py，配置从 config/cache.json 读取，可独立测试。
 
 设计约束：
-- 只缓存用户实际请求过的尾部片段，不做预取，不额外增加上游请求；
-- 只缓存归档文件（文件名含 `_YYYY-MM-DD_N`），活跃文件持续增长，缓存必然过期；
+- 一个归档文件只存一份（键不含尾部大小），读取时按本次请求的 tail 从末尾截取；
+- 缓存大小只升不降：更大的尾部覆盖旧文件，更小的请求只截取不删减；
+- 只缓存用户实际请求过的归档文件，不做预取；活跃文件由调用方排除，不进缓存；
 - 写入先落 .part 再原子替换，失败只返回 False，绝不影响转发；
-- 淘汰按字节总量而非文件个数，删到上限的 90% 水位，避免频繁触发。
+- 淘汰按字节总量而非文件个数，删到上限的 90% 水位，避免频繁触发；
+- 单文件上限跟随「尾部下载」只升不降：峰值记在 maxFileMB，由 note_tail 抬升；
+- 布局升级（v1 按 tail 分多份 → v2 单份）时旧缓存一次性清空，不迁移。
 """
 from __future__ import annotations
 
@@ -24,6 +27,9 @@ HERE = Path(__file__).resolve().parent
 DEFAULT_ROOT = HERE / "data" / "logcache"
 DEFAULT_DB = HERE / "data" / "cache.db"
 CONFIG_FILE = HERE / "config" / "cache.json"
+
+# 布局版本：v1 键含 tail、落盘 .tail<N>；v2 按文件单份、落盘 .cache
+LAYOUT_VERSION = 2
 
 DEFAULTS = {
     "enabled": True,
@@ -50,6 +56,10 @@ CREATE TABLE IF NOT EXISTS entries (
   last_access  INTEGER NOT NULL
 );
 CREATE INDEX IF NOT EXISTS idx_entries_access ON entries(last_access);
+CREATE TABLE IF NOT EXISTS meta (
+  key   TEXT PRIMARY KEY,
+  value TEXT NOT NULL
+);
 """
 
 # 表结构升级：旧库缺列时补上，避免必须清缓存
@@ -75,6 +85,16 @@ def _clamp(value, low, high, fallback):
     return min(high, max(low, num))
 
 
+def _normalize(raw: dict) -> dict:
+    raw = raw if isinstance(raw, dict) else {}
+    return {
+        "enabled": raw.get("enabled", DEFAULTS["enabled"]) is not False,
+        "maxGB": _clamp(raw.get("maxGB"), *CONFIG_LIMITS["maxGB"], DEFAULTS["maxGB"]),
+        "maxFileMB": _clamp(raw.get("maxFileMB"), *CONFIG_LIMITS["maxFileMB"], DEFAULTS["maxFileMB"]),
+        "ttlDays": _clamp(raw.get("ttlDays"), *CONFIG_LIMITS["ttlDays"], DEFAULTS["ttlDays"]),
+    }
+
+
 def load_config(path: Path = CONFIG_FILE) -> dict:
     """读取缓存配置；文件缺失或损坏时回落到默认值，数值一律夹紧。"""
     raw = {}
@@ -85,12 +105,29 @@ def load_config(path: Path = CONFIG_FILE) -> dict:
             raw = data
     except Exception:
         raw = {}
-    return {
-        "enabled": raw.get("enabled", DEFAULTS["enabled"]) is not False,
-        "maxGB": _clamp(raw.get("maxGB"), *CONFIG_LIMITS["maxGB"], DEFAULTS["maxGB"]),
-        "maxFileMB": _clamp(raw.get("maxFileMB"), *CONFIG_LIMITS["maxFileMB"], DEFAULTS["maxFileMB"]),
-        "ttlDays": _clamp(raw.get("ttlDays"), *CONFIG_LIMITS["ttlDays"], DEFAULTS["ttlDays"]),
-    }
+    return _normalize(raw)
+
+
+def save_config(cfg: dict, path: Path = CONFIG_FILE) -> dict:
+    """原子写回配置（临时文件 + os.replace），返回夹紧后的配置。"""
+    data = _normalize(cfg)
+    path = Path(path)
+    tmp = path.with_name(
+        "{}.tmp.{}.{}".format(path.name, os.getpid(), threading.get_ident())
+    )
+    try:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        with open(tmp, "w", encoding="utf-8") as f:
+            json.dump(data, f, ensure_ascii=False, indent=2)
+            f.flush()
+            os.fsync(f.fileno())
+        os.replace(tmp, path)
+    except Exception:
+        try:
+            tmp.unlink(missing_ok=True)
+        except OSError:
+            pass
+    return data
 
 
 _WIN_RESERVED = {
@@ -115,13 +152,44 @@ def _escape_like(text: str) -> str:
     return text.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
 
 
+def slice_plan(size: int, total_size: int, tail_bytes: int | None) -> dict:
+    """单份缓存如何响应本次尾部请求：从末尾截取 tail_bytes，返回读取计划。
+
+    - size：本地缓存字节数；total_size：上游文件总大小（0 表示未知）；
+    - tail_bytes：本次请求的尾部大小，None/0 表示整份；
+    - 缓存比请求更小时调用方应先判断（C < T 需回源），这里只做截取。
+    """
+    size = int(size or 0)
+    total = int(total_size or 0) or size
+    offset = 0
+    if tail_bytes and tail_bytes > 0 and size > tail_bytes:
+        offset = size - tail_bytes
+    length = max(0, size - offset)
+    return {
+        "offset": offset,
+        "length": length,
+        "total": total,
+        "truncated": length < total,
+    }
+
+
 class LogCache:
-    def __init__(self, root: Path | None = None, db_path: Path | None = None, config: dict | None = None):
+    def __init__(
+        self,
+        root: Path | None = None,
+        db_path: Path | None = None,
+        config: dict | None = None,
+        config_path: Path | None = None,
+    ):
         self.root = Path(root) if root else DEFAULT_ROOT
         self.db_path = Path(db_path) if db_path else DEFAULT_DB
+        # 传了 config_path 才写回文件；测试用内存 config 不会污染真实配置
+        self.config_path = Path(config_path) if config_path else None
+        # 构造入参不做夹紧：load_config/apply_config 负责校验，测试可注入极小阈值
         self.config = dict(DEFAULTS)
         self.config.update(config or {})
-        self._lock = threading.Lock()
+        # 可重入锁：store/apply_config/note_tail 内部会嵌套调用同样持锁的方法
+        self._lock = threading.RLock()
         self._hits = 0
         self._misses = 0
 
@@ -136,20 +204,21 @@ class LogCache:
 
     @property
     def max_file_bytes(self) -> int:
+        """单文件上限（字节）：等于历史峰值 maxFileMB，只升不降。"""
         return int(float(self.config.get("maxFileMB", DEFAULTS["maxFileMB"])) * 1024 ** 2)
 
-    def key(self, host: str, app: str, filename: str, tail_bytes: int) -> str:
-        return "{}|{}|{}|{}".format(host, app, filename, int(tail_bytes))
+    def key(self, host: str, app: str, filename: str) -> str:
+        return "{}|{}|{}".format(host, app, filename)
 
     def path_for(self, key: str) -> Path:
         parts = key.split("|")
-        if len(parts) < 4:
-            parts = parts + ["_"] * (4 - len(parts))
-        host, app, filename, tail = parts[0], parts[1], "|".join(parts[2:-1]), parts[-1]
+        if len(parts) < 3:
+            parts = parts + ["_"] * (3 - len(parts))
+        host, app, filename = parts[0], parts[1], "|".join(parts[2:])
         # 追加 key 摘要：避免截断/字符替换后不同 key 映射到同一文件互相覆盖
         digest = hashlib.sha1(key.encode("utf-8")).hexdigest()[:12]
-        return self.root / _safe_segment(host) / _safe_segment(app) / "{}.{}.tail{}".format(
-            _safe_segment(filename), digest, _safe_segment(tail)
+        return self.root / _safe_segment(host) / _safe_segment(app) / "{}.{}.cache".format(
+            _safe_segment(filename), digest
         )
 
     def _conn(self) -> sqlite3.Connection:
@@ -174,9 +243,83 @@ class LogCache:
         finally:
             conn.close()
 
+    # ── 配置 ────────────────────────────────────────────────
+    def apply_config(self, patch: dict | None = None) -> dict:
+        """合并并校验配置；有 config_path 时原子写回文件；调小总上限立即淘汰。"""
+        with self._lock:
+            merged = dict(self.config)
+            if isinstance(patch, dict):
+                merged.update(patch)
+            normalized = _normalize(merged)
+            if self.config_path is not None:
+                save_config(normalized, self.config_path)
+            self.config = normalized
+        self.evict_if_needed()
+        return dict(normalized)
+
+    def note_tail(self, tail_bytes: int) -> int:
+        """尾部下载设置变化时抬高单文件上限峰值；调小不改（只升不降）。返回上限字节。"""
+        try:
+            tail_bytes = int(tail_bytes or 0)
+        except (TypeError, ValueError):
+            return self.max_file_bytes
+        with self._lock:
+            if tail_bytes <= 0 or tail_bytes <= self.max_file_bytes:
+                return self.max_file_bytes
+            mb = tail_bytes / float(1024 * 1024)
+            self.apply_config({"maxFileMB": mb})
+            return self.max_file_bytes
+
+    # ── 布局升级 ────────────────────────────────────────────
+    def ensure_layout(self) -> bool:
+        """布局版本不符时一次性清空旧缓存（不迁移）；返回是否发生了清理。"""
+        try:
+            with self._lock, self._open() as conn:
+                row = conn.execute("SELECT value FROM meta WHERE key = 'layout'").fetchone()
+        except Exception:
+            return False
+        if row and str(row[0]) == str(LAYOUT_VERSION):
+            return False
+        self._wipe_all()
+        return True
+
+    def _wipe_all(self) -> None:
+        """清空索引并删除缓存目录下所有文件（含旧版 .tail* 与孤儿文件）。"""
+        try:
+            with self._lock, self._open() as conn:
+                conn.execute("DELETE FROM entries")
+                conn.execute(
+                    "INSERT INTO meta (key, value) VALUES ('layout', ?) "
+                    "ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+                    (str(LAYOUT_VERSION),),
+                )
+        except Exception:
+            pass
+        self._sweep_root()
+
+    def _sweep_root(self) -> int:
+        """删除 root 下所有残留文件与空目录；返回删除的字节数。"""
+        freed = 0
+        root = self.root
+        if not root.exists():
+            return 0
+        for dirpath, _dirnames, filenames in os.walk(root, topdown=False):
+            for name in filenames:
+                p = Path(dirpath) / name
+                try:
+                    freed += p.stat().st_size
+                    p.unlink(missing_ok=True)
+                except OSError:
+                    pass
+            try:
+                Path(dirpath).rmdir()  # 只删空目录
+            except OSError:
+                pass
+        return freed
+
     # ── 读取 ────────────────────────────────────────────────
     def lookup(self, key: str) -> dict | None:
-        """命中返回 {path,size,total_size,content_type,truncated} 并刷新访问时间。"""
+        """命中返回 {path,size,total_size,content_type,truncated,full} 并刷新访问时间。"""
         if not self.enabled:
             return None
         try:
@@ -201,12 +344,15 @@ class LogCache:
                     "UPDATE entries SET last_access = ? WHERE key = ?", (_now_ms(), key)
                 )
                 self._hits += 1
+                size = int(row[1])
+                total = int(row[2] or 0)
                 return {
                     "path": path,
-                    "size": int(row[1]),
-                    "total_size": int(row[2] or 0),
+                    "size": size,
+                    "total_size": total,
                     "content_type": row[3] or "",
                     "truncated": bool(row[4]),
+                    "full": bool(total and size >= total),
                 }
         except Exception:
             self._misses += 1
@@ -214,10 +360,14 @@ class LogCache:
 
     # ── 写入 ────────────────────────────────────────────────
     def store(self, key: str, data: bytes, meta: dict | None = None) -> bool:
-        """整段写入；超过单文件上限直接放弃。meta 可带 total_size/content_type/truncated。"""
+        """整段写入；超过单文件上限或比已有缓存更小时放弃（只升不降）。
+
+        meta 可带 total_size/content_type/truncated。
+        """
         if not self.enabled or not data:
             return False
-        if len(data) > self.max_file_bytes:
+        size = len(data)
+        if size > self.max_file_bytes:
             return False
         path = self.path_for(key)
         tmp = path.with_name(
@@ -229,16 +379,40 @@ class LogCache:
                 f.write(data)
                 f.flush()
                 os.fsync(f.fileno())
-            os.replace(tmp, path)
-            self._index(key, path, len(data), meta or {})
+            # 比较与替换放在同一把锁内：并发请求不会让小缓存覆盖更大的缓存
+            with self._lock:
+                existing = self._existing_size(key)
+                if existing is not None and size < existing:
+                    return False
+                os.replace(tmp, path)
+                self._index(key, path, size, meta or {})
             self.evict_if_needed()
             return True
         except Exception:
+            return False
+        finally:
             try:
-                tmp.unlink(missing_ok=True)
+                if tmp.exists():
+                    tmp.unlink()
             except OSError:
                 pass
-            return False
+
+    def _existing_size(self, key: str) -> int | None:
+        """已有缓存且文件仍在时返回其大小，否则 None。"""
+        try:
+            with self._lock, self._open() as conn:
+                row = conn.execute("SELECT path, size FROM entries WHERE key = ?", (key,)).fetchone()
+        except Exception:
+            return None
+        if not row:
+            return None
+        try:
+            actual = Path(row[0]).stat().st_size
+        except OSError:
+            return None
+        if actual != int(row[1]):
+            return None
+        return int(row[1])
 
     def _index(self, key: str, path: Path, size: int, meta: dict) -> None:
         now = _now_ms()
@@ -313,25 +487,33 @@ class LogCache:
             return removed
         return removed
 
-    def clear(self) -> int:
-        """清空缓存文件与索引；返回删除条数。"""
+    def clear(self) -> dict:
+        """清空全部缓存文件与索引（含孤儿文件）；返回 {removed, bytes}。"""
         removed = 0
+        freed = 0
         try:
             with self._lock, self._open() as conn:
                 rows = conn.execute("SELECT path FROM entries").fetchall()
                 for (path,) in rows:
                     try:
+                        size = Path(path).stat().st_size
+                    except OSError:
+                        size = 0
+                    try:
                         Path(path).unlink(missing_ok=True)
+                        freed += size
                     except OSError:
                         pass
                     removed += 1
                 conn.execute("DELETE FROM entries")
         except Exception:
             pass
-        return removed
+        # 扫掉目录里没进索引的残留文件（旧版 .tail* / 中断的 .part）
+        freed += self._sweep_root()
+        return {"removed": removed, "bytes": freed}
 
     def list_entries(self, host: str = "", app: str = "") -> list[dict]:
-        """按 host/app 前缀列出缓存条目（用于前端标记「已缓存」）；空参数返回全部。"""
+        """按 host/app 前缀列出缓存条目（用于前端标记缓存状态）；空参数返回全部。"""
         if not self.enabled:
             return []
         prefix = ""
@@ -357,13 +539,15 @@ class LogCache:
         out = []
         for key, size, total, access in rows:
             parts = str(key).split("|")
-            if len(parts) < 4:
+            if len(parts) < 3:
                 continue
+            size = int(size)
+            total = int(total or 0)
             out.append({
-                "file": parts[-2],
-                "tail": int(parts[-1]),
-                "size": int(size),
-                "totalSize": int(total or 0),
+                "file": "|".join(parts[2:]),
+                "size": size,
+                "totalSize": total,
+                "full": bool(total and size >= total),
                 "lastAccess": int(access),
             })
         return out
@@ -384,6 +568,8 @@ class LogCache:
             "bytes": int(total or 0),
             "maxBytes": self.max_bytes,
             "maxFileBytes": self.max_file_bytes,
+            "maxGB": float(self.config.get("maxGB", DEFAULTS["maxGB"])),
+            "maxFileMB": float(self.config.get("maxFileMB", DEFAULTS["maxFileMB"])),
             "ttlDays": float(self.config.get("ttlDays", DEFAULTS["ttlDays"])),
             "hits": self._hits,
             "misses": self._misses,
@@ -392,4 +578,4 @@ class LogCache:
 
 
 # 进程级单例：server.py 直接复用；测试自行构造实例
-cache = LogCache(config=load_config())
+cache = LogCache(config=load_config(), config_path=CONFIG_FILE)

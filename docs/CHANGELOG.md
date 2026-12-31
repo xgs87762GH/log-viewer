@@ -6,10 +6,10 @@
 
 | 项 | 值 |
 | --- | --- |
-| 当前版本 | `1.7.8` |
+| 当前版本 | `1.7.9` |
 | 版本源 | `VERSION`（唯一源）；前端包与锁文件、`frontend/src/constants/version.js`、`frontend/index.html` 需同步；后端统一由 `updater.read_version` 读取（兼容 BOM，无硬编码兜底） |
-| 历史发布说明 | [`RELEASE_NOTES_v1.0.1.md`](../RELEASE_NOTES_v1.0.1.md) · [`RELEASE_NOTES_v1.4.0.md`](../RELEASE_NOTES_v1.4.0.md) · [`RELEASE_NOTES_v1.5.0.md`](../RELEASE_NOTES_v1.5.0.md) · [`RELEASE_NOTES_v1.6.0.md`](../RELEASE_NOTES_v1.6.0.md) · [`RELEASE_NOTES_v1.7.0.md`](../RELEASE_NOTES_v1.7.0.md) · [`RELEASE_NOTES_v1.7.1.md`](../RELEASE_NOTES_v1.7.1.md) · [`RELEASE_NOTES_v1.7.2.md`](../RELEASE_NOTES_v1.7.2.md) · [`RELEASE_NOTES_v1.7.3.md`](../RELEASE_NOTES_v1.7.3.md) · [`RELEASE_NOTES_v1.7.4.md`](../RELEASE_NOTES_v1.7.4.md) · [`RELEASE_NOTES_v1.7.5.md`](../RELEASE_NOTES_v1.7.5.md) · [`RELEASE_NOTES_v1.7.6.md`](../RELEASE_NOTES_v1.7.6.md) · [`RELEASE_NOTES_v1.7.7.md`](../RELEASE_NOTES_v1.7.7.md) · [`RELEASE_NOTES_v1.7.8.md`](../RELEASE_NOTES_v1.7.8.md) |
-| 本版变更 | 见下文「v1.7.8」；提交顺序以 `git log` 为准 |
+| 历史发布说明 | [`RELEASE_NOTES_v1.0.1.md`](../RELEASE_NOTES_v1.0.1.md) · [`RELEASE_NOTES_v1.4.0.md`](../RELEASE_NOTES_v1.4.0.md) · [`RELEASE_NOTES_v1.5.0.md`](../RELEASE_NOTES_v1.5.0.md) · [`RELEASE_NOTES_v1.6.0.md`](../RELEASE_NOTES_v1.6.0.md) · [`RELEASE_NOTES_v1.7.0.md`](../RELEASE_NOTES_v1.7.0.md) · [`RELEASE_NOTES_v1.7.1.md`](../RELEASE_NOTES_v1.7.1.md) · [`RELEASE_NOTES_v1.7.2.md`](../RELEASE_NOTES_v1.7.2.md) · [`RELEASE_NOTES_v1.7.3.md`](../RELEASE_NOTES_v1.7.3.md) · [`RELEASE_NOTES_v1.7.4.md`](../RELEASE_NOTES_v1.7.4.md) · [`RELEASE_NOTES_v1.7.5.md`](../RELEASE_NOTES_v1.7.5.md) · [`RELEASE_NOTES_v1.7.6.md`](../RELEASE_NOTES_v1.7.6.md) · [`RELEASE_NOTES_v1.7.7.md`](../RELEASE_NOTES_v1.7.7.md) · [`RELEASE_NOTES_v1.7.8.md`](../RELEASE_NOTES_v1.7.8.md) · [`RELEASE_NOTES_v1.7.9.md`](../RELEASE_NOTES_v1.7.9.md) |
+| 本版变更 | 见下文「v1.7.9」；提交顺序以 `git log` 为准 |
 | 发布分支 | `main`（推送至 `origin/main`） |
 
 ## 已发布基线（v1.0.1）
@@ -338,6 +338,20 @@ GitHub 代理备选与 Markdown 更新说明：
 - 新增性能与交互优化方案原型 `docs/performance-prototype.html`。
 - 验证：Python **47/47**、前端 **187/187**、`npm run build`、`py_compile`、`git diff --check` 与文档相对链接校验通过。
 - **版本**：统一升至 `1.7.8`（`VERSION` 为唯一版本源，前端包与锁文件、`version.js`、`index.html` 同步）。
+
+## v1.7.9
+
+本地缓存重构、加载进度、搜索工具抽屉与侧栏折叠按钮优化：
+
+- **磁盘缓存按文件单份存储**：归档文件只保留一份 `.cache`（key 改为 `host|app|file`），请求 `tail` 小于已缓存大小时从末尾截取返回；写入只升不降，比较与替换在同一把锁内完成，避免并发小请求覆盖大缓存；旧版按 tail 分份的 `.tail*` 缓存首次启动时一次性清空并写入布局标记 `v2`。
+- **活跃文件永不缓存**：前端请求带 `active=1` 跳过缓存读写，代理响应统一加 `Cache-Control: no-store`；单文件上限峰值随「尾部下载」只升不降。
+- **缓存状态与设置**：文件下拉标签改为 `50M/300M`（已缓存片段 / 文件总大小）与 `本地`（整份），底部显示「本地命中 N 个 · 共 X」；设置 → 行为新增「本地缓存」分组（占用、可改的总上限与过期天数、只读单文件上限、清空全部缓存二次确认）；新增 `POST /api/cache/clear` 与 `POST /api/cache/config`（后者仅白名单 IP）。
+- **加载进度条**：日志 / MRO 拉取改为流式读取，显示百分比、已下载 / 总量与实时速度，并区分下载 / 解析 / 渲染阶段；未知总量显示不确定进度。
+- **搜索工具抽屉**：抽屉 384px，四分区彩色圆点与统一输入框 / 按钮样式；底部吸底栏汇总并在右侧提供「清空全部」（清空过滤 / 高亮 / 查找 / 日期 / 文件选择 / 草稿，1.6 秒提示；保留隐藏 SQL、AND-OR、抽屉固定态与过滤历史）。
+- **侧栏折叠按钮统一**：一级栏折叠按钮由底部移到头部右侧，与二级栏头部按钮同一行、同一高度（28×28，头部 62px）；收起 64px 时头部横排 logo 与按钮。
+- **审查修复**：缓存配置接口补白名单校验；代理与缓存响应在客户端断开 / 响应头已发出后不再重复写错误体；`logcache.clear()` 释放字节不重复计数；MRO 日志透传进度回调；清空全部文件角标在列表未加载时不误判。
+- 验证：前端 **201/201**、Python **53/53**、`npm run build`、`py_compile`、`git diff --check` 通过。
+- **版本**：统一升至 `1.7.9`（`VERSION` 为唯一版本源，前端包与锁文件、`version.js`、`index.html` 同步）。
 
 ## 已知限制
 

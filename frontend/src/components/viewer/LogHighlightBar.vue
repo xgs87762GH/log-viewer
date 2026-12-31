@@ -32,7 +32,7 @@
       />
 
       <div class="hl-actions" @click.stop>
-        <el-button size="small" type="primary" plain :disabled="!draft.trim()" @click="commit">
+        <el-button size="small" type="primary" plain class="hl-btn" :disabled="!draft.trim()" @click="commit">
           添加
         </el-button>
         <el-tooltip content="清空全部高亮词" placement="top" :show-after="400">
@@ -66,6 +66,8 @@ const draft = ref('')
 const focused = ref(false)
 const inputRef = ref(null)
 
+defineExpose({ reset: () => { draft.value = '' } })
+
 function focusInput() {
   inputRef.value?.focus()
 }
@@ -93,11 +95,11 @@ function onBackspace() {
   align-items: center;
   flex-wrap: wrap;
   gap: var(--sp-2);
-  min-height: 34px;
-  padding: 4px var(--sp-2);
-  border: 1px solid var(--bd);
-  border-radius: var(--r-sm);
-  background: var(--s1);
+  min-height: 36px;
+  padding: 5px 9px;
+  border: 1px solid color-mix(in srgb, var(--bd) 85%, transparent);
+  border-radius: 9px;
+  background: var(--s2);
   cursor: text;
   transition: border-color var(--dur) var(--ease), box-shadow var(--dur) var(--ease);
 }
@@ -110,9 +112,9 @@ function onBackspace() {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  max-width: 280px;
+  max-width: 240px;
   min-width: 0;
-  height: 24px;
+  height: 25px;
   padding: 0 7px 0 8px;
   border: 1px solid color-mix(in srgb, var(--trc) 34%, transparent);
   border-radius: var(--r-pill);
@@ -141,8 +143,8 @@ function onBackspace() {
 .hl-x { flex: none; color: var(--t3); font-size: 11px }
 .hl-chip:hover .hl-x { color: var(--err) }
 .hl-input {
-  flex: 1 1 160px;
-  min-width: 120px;
+  flex: 1 1 100%;
+  min-width: 0;
   height: 24px;
   border: none;
   outline: none;
@@ -152,8 +154,24 @@ function onBackspace() {
   font-size: var(--fs-sm);
 }
 .hl-input::placeholder { color: var(--t3) }
-.hl-actions { display: flex; align-items: center; gap: var(--sp-1); margin-left: auto; flex-shrink: 0 }
+.hl-actions {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  width: 100%;
+  padding-top: 2px;
+  margin-left: auto;
+  flex-shrink: 0;
+}
 .hl-actions .el-button + .ui-icon-btn { margin-left: 0 }
+.hl-actions .hl-btn { height: 26px; padding: 0 10px; border-radius: 8px; }
+.hl-actions .hl-btn.el-button--primary.is-plain {
+  --el-button-bg-color: color-mix(in srgb, var(--ac) 14%, transparent);
+  --el-button-border-color: color-mix(in srgb, var(--ac) 40%, transparent);
+  --el-button-hover-bg-color: color-mix(in srgb, var(--ac) 24%, transparent);
+  --el-button-hover-border-color: color-mix(in srgb, var(--ac) 55%, transparent);
+}
+.hl-actions .ui-icon-btn { border-radius: 9px }
 .hl-hint { font-size: var(--fs-xs); color: var(--t2); opacity: .82; line-height: 1.5 }
 @media (max-width: 900px) {
   .hl-input { flex-basis: 100% }

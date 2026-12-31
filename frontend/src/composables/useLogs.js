@@ -6,6 +6,7 @@ import {
   formatActiveName,
 } from '../constants/logFileRules'
 import { extractLogFilesFromDirHtml } from '../utils/dirListing'
+import { readTextWithProgress } from '../utils/streamProgress'
 import { downloadLogFile as streamDownload } from '../utils/logDownload'
 import { buildDownloadName } from '../utils/downloadName'
 import { getServiceHosts, serviceMatchesHost } from '../utils/serviceHosts'
@@ -625,12 +626,14 @@ async function fetchLogText({
   force = false,
   signal,
   noauth = false,
+  active = false,
   missingMessage = '',
+  onProgress = null,
 }) {
   const { maxLines, tailMB, tailBytes } = useSettings().getFetchLimits()
   const cacheKey = logCacheKey(host, app, level, name, maxLines, tailMB, envKey)
 
-  if (!force) {
+  if (!force && !active) {
     const hit = readLogCache(cacheKey)
     if (hit) return { ...hit.data, fromCache: true }
   }
@@ -645,6 +648,8 @@ async function fetchLogText({
     const task = trackInflight(`log:${cacheKey}`, async (taskSignal) => {
       const params = new URLSearchParams({ url, tail: String(tailBytes) })
       if (noauth) params.set('noauth', '1')
+      // 活跃文件持续写入：明确告诉后端跳过缓存、始终回源
+      if (active) params.set('active', '1')
       // 尾部越大超时越长：按每 MB 约 3s 估算，至少 45s，最长 10 分钟
       const timeoutMs = Math.min(
         600_000,
@@ -664,8 +669,10 @@ async function fetchLogText({
           }
           await throwHttpError(res)
         }
-        let text = await res.text()
-        const downloadedBytes = text.length
+        // 流式读取：边下载边回调进度（收到字节 / 总量 / 阶段）
+        const { text: rawText, received } = await readTextWithProgress(res, { onProgress })
+        let text = rawText
+        const downloadedBytes = received
         const truncated = res.headers.get('X-Truncated') === 'true'
         const totalSize = parseInt(res.headers.get('X-Total-Size') || '0', 10)
 
@@ -674,6 +681,10 @@ async function fetchLogText({
           if (firstNl > 0) text = text.slice(firstNl + 1)
         }
 
+        // 下载完成，进入本地解析（拆行）阶段
+        if (typeof onProgress === 'function') {
+          onProgress({ received: downloadedBytes, total: totalSize || downloadedBytes, phase: 'parse' })
+        }
         // maxLines > 0 才截断；为 0 表示不限行数（由 tailMB 决定实际行数）
         const lines = maxLines > 0 ? takeLastLines(text, maxLines) : splitAllLines(text)
         // 尽早释放大字符串引用
@@ -694,10 +705,13 @@ async function fetchLogText({
           lineCapped,
           fromCache: false,
         }
-        writeLogCache(cacheKey, data, {
-          etag: res.headers.get('ETag') || '',
-          lastModified: res.headers.get('Last-Modified') || '',
-        })
+        // 活跃文件持续写入：不写入前端内存缓存，避免再次打开时读到旧内容
+        if (!active) {
+          writeLogCache(cacheKey, data, {
+            etag: res.headers.get('ETag') || '',
+            lastModified: res.headers.get('Last-Modified') || '',
+          })
+        }
         return data
       } finally {
         releaseResponse(res)
@@ -725,19 +739,21 @@ async function fetchLogText({
  * @param {string} app
  * @param {string} level
  * @param {string} [filename]
- * @param {{ force?: boolean, envKey?: string, signal?: AbortSignal }} [opts]
+ * @param {{ force?: boolean, envKey?: string, signal?: AbortSignal, onProgress?: Function }} [opts]
  */
-async function fetchLog(host, app, level, filename, { force = false, envKey, signal } = {}) {
+async function fetchLog(host, app, level, filename, { force = false, envKey, signal, onProgress } = {}) {
   const url = buildLogUrl(host, app, level, filename, envKey)
   const name = url.split('/').pop() || ''
-  return fetchLogText({ url, envKey, host, app, level, name, force, signal })
+  // 活跃文件（持续写入）不走缓存：按服务配置的活跃命名规则判断
+  const active = !!name && name === guessActiveFileName(host, app, level, envKey)
+  return fetchLogText({ url, envKey, host, app, level, name, force, signal, active, onProgress })
 }
 
 /**
  * 拉取环境 mro 特殊日志直链：单 URL、无目录探测 / 级别 / 归档概念，直接按尾部读取。
  * 只在用户打开或刷新时请求一次，不轮询；请求不带 LogIndex Basic 凭据。
  */
-async function fetchMroLog(envKey, mro, { force = false, signal } = {}) {
+async function fetchMroLog(envKey, mro, { force = false, signal, onProgress } = {}) {
   requireEnvKey(envKey, 'fetchMroLog')
   const url = String(mro?.url || '').trim()
   if (!/^https?:\/\//i.test(url)) throw new Error('MRO 日志地址无效')
@@ -753,6 +769,7 @@ async function fetchMroLog(envKey, mro, { force = false, signal } = {}) {
     force,
     signal,
     noauth: true,
+    onProgress,
     missingMessage: `MRO 日志不存在（${label}）`,
   })
 }
