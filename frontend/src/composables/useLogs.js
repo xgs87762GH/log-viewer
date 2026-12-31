@@ -480,40 +480,47 @@ async function discoverEnvLevels(env, {
   onProgress,
 } = {}) {
   const svcs = getServices(env)
+  // 多实例：同一服务可部署多台机器（svc.hosts），按「服务 × 主机」逐实例展开，
+  // 避免只探默认 host 漏掉其它实例，也让进度与仪表盘实例数对齐。
+  const tasks = []
+  for (const svc of svcs) {
+    for (const host of getServiceHosts(svc)) tasks.push({ svc, host })
+  }
+  const total = tasks.length
   let ok = 0
   let fail = 0
   let done = 0
   let cursor = 0
-  const failed = new Array(svcs.length).fill(null)
-  const limit = Math.max(1, Math.min(concurrency, svcs.length || 1))
+  const failed = new Array(total).fill(null)
+  const limit = Math.max(1, Math.min(concurrency, total || 1))
 
   const worker = async () => {
     for (;;) {
       const i = cursor
       cursor += 1
-      if (i >= svcs.length) return
-      const svc = svcs[i]
+      if (i >= total) return
+      const { svc, host } = tasks[i]
       if (i >= limit && gapMs > 0) await sleep(gapMs + Math.random() * PROBE_JITTER_MS)
       let r = null
       try {
-        r = await discoverLevels(svc.host, svc.app, { force, envKey: env, soft: false })
+        r = await discoverLevels(host, svc.app, { force, envKey: env, soft: false })
       } catch {
         /* 单次失败计入 fail，不中断整批探测 */
       }
       if (r?.levels?.length) ok += 1
       else {
         fail += 1
-        failed[i] = svc.module || svc.app
+        failed[i] = `${svc.module || svc.app}@${host}`
       }
       done += 1
       try {
-        onProgress?.({ done, total: svcs.length, ok, fail })
+        onProgress?.({ done, total, ok, fail })
       } catch {}
     }
   }
 
   await Promise.all(Array.from({ length: limit }, worker))
-  return { ok, fail, total: svcs.length, failed: failed.filter(Boolean) }
+  return { ok, fail, total, failed: failed.filter(Boolean) }
 }
 
 /**

@@ -5,6 +5,7 @@
  * 避免每次过滤都结构化克隆整个 lines、重跑分组正则。
  */
 
+import { toRaw } from 'vue'
 import { detectLevel, isContinuation } from './logParser'
 import { groupLogEntries, filterLogEntries, countEntryRows } from './logEntries'
 import { buildViewRows } from './logViewRows'
@@ -115,9 +116,12 @@ export function processLogAsync(args) {
   const id = ++seq
   expirePending()
 
-  if (lines !== sentLines) {
-    sentLines = lines
-    w.postMessage({ type: 'setLines', lines })
+  // Vue 响应式 Proxy 无法被 structuredClone（postMessage 会抛 DataCloneError），
+  // 先 toRaw 取回原始数组再发送；Worker 链路失败由下方 catch 兜底回退主线程。
+  const rawLines = toRaw(lines)
+  if (rawLines !== sentLines) {
+    sentLines = rawLines
+    w.postMessage({ type: 'setLines', lines: rawLines })
   }
 
   return new Promise((resolve, reject) => {

@@ -47,7 +47,7 @@
           @change="onFile"
         />
         <el-button :disabled="busy" @click="pickFile">选择配置文件</el-button>
-        <span class="cfg-sub">单个 JSON，最大 2 MB；服务端配置写入另限 1 MB</span>
+        <span class="cfg-sub">单个 JSON，不限制文件大小</span>
       </div>
 
       <div v-if="bundle" class="cfg-preview">
@@ -135,10 +135,6 @@ async function onFile(e) {
   const file = input?.files?.[0]
   if (!file) return
   input.value = ''
-  if (file.size > 2 * 1024 * 1024) {
-    toast.error('文件过大', '请选择 2 MB 以内的配置归档')
-    return
-  }
   try {
     const parsed = parseBundle(await file.text())
     if (!parsed.ok) {

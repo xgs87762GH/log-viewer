@@ -89,7 +89,7 @@ frontend/src/
 | `POST /api/access/hello\|ping\|event` | 在线心跳与操作埋点 |
 | `GET /api/access/me\|online\|recent\|summary` | 统计查询，后三者仅白名单 IP |
 | `GET /api/config/export` | 返回 `logs.json` / `access.json`，仅白名单 IP；由 `ConfigStore` 读取 |
-| `POST /api/config/import` | 写回服务端配置，仅白名单 IP；1MB 上限、详细结构校验（`ConfigError` 消息直接返回）、`backup/` 自动备份后原子写；包含 `logs` 时前端热重载配置并校正导航选择 |
+| `POST /api/config/import` | 写回服务端配置，仅白名单 IP；不限制大小、详细结构校验（`ConfigError` 消息直接返回）、`backup/` 自动备份后原子写；包含 `logs` 时前端热重载配置并校正导航选择 |
 | `GET /api/health` | 返回 `{status, version, pid, uptime}`，供更新后健康检查与冒烟验证 |
 | `GET /api/update/check?force=1` | 后端请求 GitHub Release 与校验清单 `release.json`，返回最新版本、更新说明、包地址与 sha256；缓存 30 分钟，失败返回原因 |
 | `POST /api/update/apply` | 任意用户可触发（不校验 IP 白名单）；拉起独立 `updater.py --apply` 进程并返回 202；并发触发返回 409 |

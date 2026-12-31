@@ -6,10 +6,10 @@
 
 | 项 | 值 |
 | --- | --- |
-| 当前版本 | `1.7.7` |
+| 当前版本 | `1.7.8` |
 | 版本源 | `VERSION`（唯一源）；前端包与锁文件、`frontend/src/constants/version.js`、`frontend/index.html` 需同步；后端统一由 `updater.read_version` 读取（兼容 BOM，无硬编码兜底） |
-| 历史发布说明 | [`RELEASE_NOTES_v1.0.1.md`](../RELEASE_NOTES_v1.0.1.md) · [`RELEASE_NOTES_v1.4.0.md`](../RELEASE_NOTES_v1.4.0.md) · [`RELEASE_NOTES_v1.5.0.md`](../RELEASE_NOTES_v1.5.0.md) · [`RELEASE_NOTES_v1.6.0.md`](../RELEASE_NOTES_v1.6.0.md) · [`RELEASE_NOTES_v1.7.0.md`](../RELEASE_NOTES_v1.7.0.md) · [`RELEASE_NOTES_v1.7.1.md`](../RELEASE_NOTES_v1.7.1.md) · [`RELEASE_NOTES_v1.7.2.md`](../RELEASE_NOTES_v1.7.2.md) · [`RELEASE_NOTES_v1.7.3.md`](../RELEASE_NOTES_v1.7.3.md) · [`RELEASE_NOTES_v1.7.4.md`](../RELEASE_NOTES_v1.7.4.md) · [`RELEASE_NOTES_v1.7.5.md`](../RELEASE_NOTES_v1.7.5.md) · [`RELEASE_NOTES_v1.7.6.md`](../RELEASE_NOTES_v1.7.6.md) · [`RELEASE_NOTES_v1.7.7.md`](../RELEASE_NOTES_v1.7.7.md) |
-| 本版变更 | 见下文「v1.7.7」；提交顺序以 `git log` 为准 |
+| 历史发布说明 | [`RELEASE_NOTES_v1.0.1.md`](../RELEASE_NOTES_v1.0.1.md) · [`RELEASE_NOTES_v1.4.0.md`](../RELEASE_NOTES_v1.4.0.md) · [`RELEASE_NOTES_v1.5.0.md`](../RELEASE_NOTES_v1.5.0.md) · [`RELEASE_NOTES_v1.6.0.md`](../RELEASE_NOTES_v1.6.0.md) · [`RELEASE_NOTES_v1.7.0.md`](../RELEASE_NOTES_v1.7.0.md) · [`RELEASE_NOTES_v1.7.1.md`](../RELEASE_NOTES_v1.7.1.md) · [`RELEASE_NOTES_v1.7.2.md`](../RELEASE_NOTES_v1.7.2.md) · [`RELEASE_NOTES_v1.7.3.md`](../RELEASE_NOTES_v1.7.3.md) · [`RELEASE_NOTES_v1.7.4.md`](../RELEASE_NOTES_v1.7.4.md) · [`RELEASE_NOTES_v1.7.5.md`](../RELEASE_NOTES_v1.7.5.md) · [`RELEASE_NOTES_v1.7.6.md`](../RELEASE_NOTES_v1.7.6.md) · [`RELEASE_NOTES_v1.7.7.md`](../RELEASE_NOTES_v1.7.7.md) · [`RELEASE_NOTES_v1.7.8.md`](../RELEASE_NOTES_v1.7.8.md) |
+| 本版变更 | 见下文「v1.7.8」；提交顺序以 `git log` 为准 |
 | 发布分支 | `main`（推送至 `origin/main`） |
 
 ## 已发布基线（v1.0.1）
@@ -326,6 +326,18 @@ GitHub 代理备选与 Markdown 更新说明：
 - L1 导航与设置分区改用更贴切的 Element Plus 图标（`DataBoard / Tickets / TrendCharts`、`MagicStick / Box / Download`），按需引入不增包体；环境图标在设置页「服务」提供 12 个推荐 emoji 一键选择，示例与本地配置更新为 `💻 / 🔬 / 🧩 / 🚀`。
 - 验证：前端 **187/187**、Python **47/47**、`npm run build`、`py_compile`、`git diff --check` 与文档相对链接校验通过。
 - **版本**：统一升至 `1.7.7`（`VERSION` 为唯一版本源，前端包与锁文件、`version.js`、`index.html` 同步）。
+
+## v1.7.8
+
+配置导入修复与代理 / 渲染性能优化：
+
+- 修复导入配置时的文件大小限制：去掉前端归档文件 2 MB 校验与后端 `POST /api/config/import` 的 1 MB 请求体上限，服务与服务数量较多的配置可正常导入；其他 JSON 接口仍保留 256 KB 上限。
+- 代理与缓存改为流式：缓存命中（`_send_cached`）按 64 KB 分块输出，不再整文件读入内存；上游忽略 `Range` 返回全量 200 时用环形缓冲只保留尾部 `tail_bytes`，`X-Total-Size` / `X-Truncated` 语义不变。
+- 修复大日志走 Worker 时的 `DataCloneError`：`LogViewer` 的 `lines` 改为 `shallowRef`，`logProcessClient` 发送前 `toRaw` 取原始数组，避免 Vue 响应式 Proxy 无法 `structuredClone`。
+- 多实例探测：`discoverEnvLevels` 按「服务 × 主机」逐实例展开，进度与失败统计（`服务@主机`）与仪表盘实例数对齐，不再漏探 `hosts` 中的其它实例。
+- 新增性能与交互优化方案原型 `docs/performance-prototype.html`。
+- 验证：Python **47/47**、前端 **187/187**、`npm run build`、`py_compile`、`git diff --check` 与文档相对链接校验通过。
+- **版本**：统一升至 `1.7.8`（`VERSION` 为唯一版本源，前端包与锁文件、`version.js`、`index.html` 同步）。
 
 ## 已知限制
 

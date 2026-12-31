@@ -12,6 +12,7 @@ import base64
 import threading
 import time
 import socketserver
+from collections import deque
 import access_store
 import config_store
 import logcache
@@ -79,7 +80,10 @@ MAX_JSON_BODY = 256 * 1024
 
 
 def _json_body(handler, max_bytes=MAX_JSON_BODY):
-    """读取并校验 JSON 对象请求体；不合法时抛 BadRequestBody 由调用方返回 400。"""
+    """读取并校验 JSON 对象请求体；不合法时抛 BadRequestBody 由调用方返回 400。
+
+    max_bytes 为 None 表示不限制请求体大小（配置导入使用）。
+    """
     try:
         length = int(handler.headers.get('Content-Length') or 0)
     except (TypeError, ValueError) as e:
@@ -88,7 +92,7 @@ def _json_body(handler, max_bytes=MAX_JSON_BODY):
         raise BadRequestBody('无效的 Content-Length')
     if length == 0:
         return {}
-    if length > max_bytes:
+    if max_bytes is not None and length > max_bytes:
         raise BadRequestBody('请求体过大')
     raw = handler.rfile.read(length)
     try:
@@ -133,8 +137,7 @@ def _safe_download_name(raw, url):
 
 
 # ── 配置导入 / 导出（仅白名单 IP）───────────────────────────
-# 服务端配置 POST body 上限；前端归档文件限 2MB（含本地段），两者语义不同
-MAX_CONFIG_BODY = 1024 * 1024
+# 服务端配置导入不限制大小（配置体量随环境/服务数量增长，白名单 IP 才可写）
 CONFIG_STORE = config_store.ConfigStore(HERE)
 
 
@@ -290,14 +293,18 @@ class Handler(http.server.SimpleHTTPRequestHandler):
         self.json_ok(CONFIG_STORE.export_config())
 
     def handle_config_import(self):
-        """导入配置：限白名单 IP、限 1MB、校验结构、备份后原子写入固定文件。"""
+        """导入配置：限白名单 IP、不限大小、校验结构、备份后原子写入固定文件。"""
         if self._require_stats_ip() is None:
             return
-        length = int(self.headers.get('Content-Length') or 0)
-        if length <= 0 or length > MAX_CONFIG_BODY:
-            self.json_err(400, '配置内容为空或超过 1MB')
+        try:
+            length = int(self.headers.get('Content-Length') or 0)
+        except (TypeError, ValueError):
+            self.json_err(400, '无效的 Content-Length')
             return
-        body = self._read_body(MAX_CONFIG_BODY)
+        if length <= 0:
+            self.json_err(400, '配置内容为空')
+            return
+        body = self._read_body(None)
         if body is None:
             return
         try:
@@ -380,24 +387,31 @@ class Handler(http.server.SimpleHTTPRequestHandler):
         self.json_ok({'ok': True, 'state': updater.get_status(root=HERE)}, status=202)
 
     def _send_cached(self, hit):
-        """命中缓存时按原语义返回；读取失败返回 False，让调用方回源。"""
+        """命中缓存时按原语义分块流式返回；读取失败返回 False，让调用方回源。"""
         try:
-            with open(hit['path'], 'rb') as f:
-                data = f.read()
+            f = open(hit['path'], 'rb')
+            size = os.path.getsize(hit['path'])
         except OSError:
             return False
-        self.send_response(200)
-        self.send_header('Content-Type', hit['content_type'] or 'text/plain; charset=utf-8')
-        self.send_header('Access-Control-Expose-Headers', 'X-Total-Size, X-Truncated, X-Cache')
-        self.send_header('Content-Length', str(len(data)))
-        if hit['total_size']:
-            self.send_header('X-Total-Size', str(hit['total_size']))
-        if hit['truncated']:
-            self.send_header('X-Truncated', 'true')
-        self.send_header('X-Cache', 'hit')
-        self.end_headers()
-        self.wfile.write(data)
-        return True
+        try:
+            self.send_response(200)
+            self.send_header('Content-Type', hit['content_type'] or 'text/plain; charset=utf-8')
+            self.send_header('Access-Control-Expose-Headers', 'X-Total-Size, X-Truncated, X-Cache')
+            self.send_header('Content-Length', str(size))
+            if hit['total_size']:
+                self.send_header('X-Total-Size', str(hit['total_size']))
+            if hit['truncated']:
+                self.send_header('X-Truncated', 'true')
+            self.send_header('X-Cache', 'hit')
+            self.end_headers()
+            while True:
+                chunk = f.read(_PROXY_CHUNK)
+                if not chunk:
+                    break
+                self.wfile.write(chunk)
+            return True
+        finally:
+            f.close()
 
     def handle_proxy(self, query):
         """单次转发一次日志请求。
@@ -454,13 +468,39 @@ class Handler(http.server.SimpleHTTPRequestHandler):
                     if len(parts) == 2 and parts[1].strip().isdigit():
                         total_size = int(parts[1].strip())
 
-                # 非 Range 尾截断：仍需整段读入再裁剪；Range 响应可按块流式转发
+                # 非 Range 尾截断：上游忽略 Range 返回全量 200 时，只保留尾部 tail_bytes。
+                # 用环形缓冲流式读入，避免把整个文件读进内存后再裁剪。
                 if not content_range and tail_bytes:
-                    data = resp.read()
-                    if status_code == 200 and len(data) > tail_bytes:
-                        total_size = len(data)
-                        data = data[-tail_bytes:]
-                        truncated = True
+                    cl_hdr = resp.headers.get('Content-Length')
+                    upstream_len = int(cl_hdr) if cl_hdr and str(cl_hdr).isdigit() else None
+                    buf = deque()
+                    buf_len = 0
+                    total_read = 0
+                    while True:
+                        chunk = resp.read(_PROXY_CHUNK)
+                        if not chunk:
+                            break
+                        total_read += len(chunk)
+                        buf.append(chunk)
+                        buf_len += len(chunk)
+                        if buf_len > tail_bytes:
+                            excess = buf_len - tail_bytes
+                            while buf and excess > 0:
+                                head = buf[0]
+                                if len(head) <= excess:
+                                    excess -= len(head)
+                                    buf_len -= len(head)
+                                    buf.popleft()
+                                else:
+                                    buf[0] = head[excess:]
+                                    buf_len -= excess
+                                    excess = 0
+                    data = b''.join(buf)
+                    truncated = (
+                        (upstream_len is not None and upstream_len > tail_bytes)
+                        or total_read > tail_bytes
+                    )
+                    total_size = upstream_len if upstream_len is not None else total_read
                     self.send_response(200)
                     self.send_header('Content-Type', ct)
                     self.send_header('Access-Control-Expose-Headers', 'X-Total-Size, X-Truncated')

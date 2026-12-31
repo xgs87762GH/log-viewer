@@ -339,7 +339,9 @@ const baseRowH = ref(22)
 
 const loading = ref(false)
 const error = ref('')
-const lines = ref([])
+// 用 shallowRef 保存原始数组：lines 只整体替换、不在原地增删，
+// 避免 ref 深响应式把数组包成 Proxy，导致 postMessage(structuredClone) 抛 DataCloneError
+const lines = shallowRef([])
 const size = ref(0)
 const updateTime = ref('--')
 const truncated = ref(false)
